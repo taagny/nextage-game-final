@@ -4,7 +4,7 @@ const rows = [
   ["ENTER", "Z", "X", "C", "V", "B", "N", "M", "BACKSPACE"]
 ]
 
-function Keyboard({ onKeyPress, results, board }) {
+function Keyboard({ onKeyPress, results, board, disabled = false, disabledKeys = [] }) {
   function getKeyStatus(letter) {
     let status = null
 
@@ -41,7 +41,13 @@ function Keyboard({ onKeyPress, results, board }) {
             if (key === "ENTER" || key === "BACKSPACE") className += " key-wide"
 
             return (
-              <button key={key} className={className} onClick={() => onKeyPress(key)}>
+              <button
+                key={key}
+                className={className}
+                disabled={disabled || disabledKeys.includes(key)}
+                title={disabledKeys.includes(key) ? "Letra temporariamente bloqueada" : undefined}
+                onClick={() => onKeyPress(key)}
+              >
                 {key === "BACKSPACE" ? "⌫" : key}
               </button>
             )

@@ -3,7 +3,7 @@
 .header {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(44px, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(86px, 1fr) auto minmax(max-content, 1fr);
   gap: 16px;
   align-items: center;
   padding: 20px 40px;

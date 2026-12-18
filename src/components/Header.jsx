@@ -81,7 +81,7 @@ function Header() {
 
   return (
     <>
-      <header className="header">
+      <header className={`header${location.pathname === "/streamer" ? " header-streamer" : ""}`}>
         <div className="header-left">
           <button className="icon-btn" onClick={handleTrophyClick}>
             <span className="trophy-emoji">🏆</span>
@@ -102,6 +102,10 @@ function Header() {
 
           <NavLink to="/runner" className="nav-btn" onClick={handleRunnerClick}>
             Runner
+          </NavLink>
+
+          <NavLink to="/streamer" className="nav-btn">
+            Streamer
           </NavLink>
 
           {isAdmin && (
