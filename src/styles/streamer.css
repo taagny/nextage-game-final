@@ -419,6 +419,21 @@
 .streamer-kind.bad {
   color: var(--error-text);
 }
+.streamer-rule-badges {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.streamer-rule-state {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.streamer-rule-state.enabled {
+  color: var(--positive-text);
+}
 .streamer-rule-editor {
   border-top: 1px solid var(--input-border);
   padding-top: 24px;

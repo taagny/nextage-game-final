@@ -208,6 +208,12 @@ export default function StreamerRules({ state, send, simulate }) {
       <p className="streamer-small">
         As interações reais estão pausadas durante a edição. Ao fechar, use “Retomar interações”.
       </p>
+      {state.rules.length > 0 && !state.rules.some((rule) => rule.enabled) && (
+        <p className="streamer-alert" role="status">
+          Todas as regras estão desativadas. Clique em Ativar nas interações que deseja receber na
+          live.
+        </p>
+      )}
       <div className="streamer-rule-list">
         {state.rules.length === 0 && (
           <p className="streamer-empty">
@@ -217,9 +223,14 @@ export default function StreamerRules({ state, send, simulate }) {
         {state.rules.map((rule) => (
           <article key={rule.id} className="streamer-rule">
             <div>
-              <span className={`streamer-kind ${STREAM_EFFECTS[rule.effect].kind}`}>
-                {STREAM_EFFECTS[rule.effect].kind === "good" ? "+ Do bem" : "− Do mal"}
-              </span>
+              <div className="streamer-rule-badges">
+                <span className={`streamer-kind ${STREAM_EFFECTS[rule.effect].kind}`}>
+                  {STREAM_EFFECTS[rule.effect].kind === "good" ? "+ Do bem" : "− Do mal"}
+                </span>
+                <span className={`streamer-rule-state${rule.enabled ? " enabled" : ""}`}>
+                  {rule.enabled ? "Ativa" : "Desativada"}
+                </span>
+              </div>
               <h3>{rule.name}</h3>
               <p>
                 {STREAM_EVENTS[rule.event]}
@@ -237,12 +248,12 @@ export default function StreamerRules({ state, send, simulate }) {
             <div className="streamer-actions">
               <button
                 className="streamer-button"
-                aria-pressed={rule.enabled}
+                aria-label={`${rule.enabled ? "Desativar" : "Ativar"} interação ${rule.name}`}
                 onClick={() =>
                   send({ type: "save-rule", rule: { ...rule, enabled: !rule.enabled } })
                 }
               >
-                {rule.enabled ? "Ativa" : "Desativada"}
+                {rule.enabled ? "Desativar" : "Ativar"}
               </button>
               <button className="streamer-button" onClick={() => setEditor(rule)}>
                 Editar

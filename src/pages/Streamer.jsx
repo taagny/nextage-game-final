@@ -46,6 +46,7 @@ function StreamerSession({ ownerId }) {
   const stageRef = useRef(null)
   const challenge = state.challenge
   const running = challenge?.status === "running"
+  const activeRules = state.rules.filter((rule) => rule.enabled).length
   useBoardKeyboard(pressKey, hasControl && running)
 
   function openRules() {
@@ -203,8 +204,16 @@ function StreamerSession({ ownerId }) {
             <p className="streamer-small">
               {state.paused
                 ? "Interações pausadas. Novos eventos reais são descartados; você ainda pode jogar."
-                : "Interações ativas. Os efeitos são executados em fila."}{" "}
+                : activeRules === 0
+                  ? "Nenhuma regra está ativa. Abra Configurar interações e ative as regras que deseja usar."
+                  : "Interações ativas. Os efeitos são executados em fila."}{" "}
               {state.queue.length > 0 ? `${state.queue.length} na fila.` : ""}
+            </p>
+            <p className="streamer-small">
+              Regras ativas:{" "}
+              <strong>
+                {activeRules} de {state.rules.length}
+              </strong>
             </p>
             {state.dropped > 0 && (
               <p className="streamer-small" role="status">

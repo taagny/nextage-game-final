@@ -39,6 +39,8 @@ Os bônus de 10, 25 ou 50 palavras avançam o contador do desafio de uma vez, se
 
 O campo de presente compara o nome recebido pela API, que pode estar em inglês: “Rosa” digitado manualmente não corresponde a “Rose”. Prefira escolher o ID entre os presentes recebidos. **Último presente recebido**, no controle da live e na configuração, mostra o nome, o ID e por que o efeito foi executado ou ignorado: pausa, falta de regra, regra desativada, intervalo, combo ou fila cheia. Esse indicador registra somente eventos reais reconhecidos, inclusive enquanto as interações estão pausadas; o simulador não o preenche. Ele é reiniciado ao reabrir a página, para não apresentar um recebimento antigo como novo.
 
+Cada regra tem um estado **Ativa/Desativada**, mostrado separado dos botões **Ativar/Desativar**. Liberar o controle geral da live não ativa regras desativadas: confira também a contagem **Regras ativas** no painel. Se todas estiverem desligadas, a tela avisa. Para conferir uma regra ativada antes da transmissão, use **Simular evento**.
+
 Para conectar à live:
 
 1. Abra o **TikFinity Desktop no mesmo computador** e conecte a live dentro dele.

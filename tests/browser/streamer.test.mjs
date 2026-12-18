@@ -231,6 +231,38 @@ test(
       await addRule("Sabotagem", "999", "losePoints", 25)
       await addRule("Combo do bem", "1000", "winWords", 50, "end")
       assert.equal((await snapshot()).rules.length, 3)
+      // O estado da regra e a ação do botão precisam ser inequívocos.
+      await evaluate(
+        "document.querySelectorAll('.streamer-rule').forEach(r=>r.querySelector('button').click())"
+      )
+      await until(async () => (await snapshot()).rules.every((rule) => !rule.enabled))
+      assert.equal(
+        await evaluate(
+          "[...document.querySelectorAll('.streamer-rule')].every(r=>r.querySelector('button').textContent.trim()==='Ativar'&&r.querySelectorAll('button')[2].disabled)"
+        ),
+        true
+      )
+      assert.match(
+        await evaluate("document.querySelector('.streamer-rules').innerText"),
+        /Todas as regras estão desativadas/
+      )
+      await evaluate("document.querySelector('.streamer-close').click()")
+      await click("Retomar interações")
+      assert.match(
+        await evaluate("document.querySelector('.streamer-sidebar').innerText"),
+        /Nenhuma regra está ativa/
+      )
+      await click("Configurar interações")
+      await evaluate(
+        "document.querySelectorAll('.streamer-rule').forEach(r=>r.querySelector('button').click())"
+      )
+      await until(async () => (await snapshot()).rules.every((rule) => rule.enabled))
+      assert.equal(
+        await evaluate(
+          "[...document.querySelectorAll('.streamer-rule')].every(r=>r.querySelector('button').textContent.trim()==='Desativar'&&!r.querySelectorAll('button')[2].disabled)"
+        ),
+        true
+      )
       await evaluate(
         "document.querySelector('.streamer-rule').querySelectorAll('button')[2].click()"
       )
@@ -517,6 +549,7 @@ test(
             source: "dados fictícios",
             checked: [
               "cadastro e persistência das regras",
+              "botões de ativação, estado das regras e aviso de nenhuma regra ativa",
               "simulação durante pausa",
               "combos por unidade e encerramento",
               "deduplicação",
