@@ -22,9 +22,34 @@ npm run test:cutover
 npm run test:persistence
 npm run test:local
 npm run test:browser
+npm run test:streamer
 npm run audit:responsive
 node scripts/measure-v2.mjs
 ```
+
+### Modo Streamer
+
+Abra **Streamer** no cabeçalho, ou acesse `/streamer`. Crie um desafio com meta e sequência inicial. Escolha se uma derrota zera a sequência ou desconta pontos, e se a meta encerra o desafio ou permite continuar. O modo funciona também como visitante; seus resultados são separados do Clássico, do Runner e dos rankings.
+
+Em **Configurar interações**, adicione regras para presentes, seguidores, compartilhamentos, inscrições, comandos exatos no chat ou marcos de curtidas. Cada regra escolhe um efeito, quantidade e intervalo mínimo entre ativações. Os efeitos disponíveis são bônus de palavras, revelação de letras, devolução de tentativas, tentativa aleatória, retirada de pontos, derrota na rodada, reinício da sequência e bloqueio temporário de uma letra. Para presentes, informe o nome exato ou o ID; presentes recebidos pelo aplicativo também aparecem na lista de sugestões.
+
+Os bônus de 10, 25 ou 50 palavras avançam o contador do desafio de uma vez, sem abrir vários modais. **Palavras acertadas jogando** e **Palavras por interações** são contadores diferentes. Retirar pontos não equivale a uma derrota, e a sequência nunca fica negativa. O histórico distingue ajudas, sabotagens e testes.
+
+Para conectar à live:
+
+1. Abra o **TikFinity Desktop no mesmo computador** e conecte a live dentro dele.
+2. No NEXTAGE, clique em **Conectar TikFinity**. O indicador confirma o aplicativo local; a conexão com o TikTok deve ser conferida no próprio TikFinity.
+3. Configure as regras, feche o painel e clique em **Retomar interações**. Abrir a configuração pausa os eventos reais.
+
+A conexão utiliza a [Event API do TikFinity](https://tikfinity.zerody.one/tiktok/dapi), no endereço `ws://localhost:21213/`, sem solicitar cookies, senha ou token do TikTok. O navegador pode pedir acesso à rede local ou bloquear a conexão a partir de um site HTTPS. Nesse caso, teste com o NEXTAGE em `localhost`; uma integração real pelo preview precisa ser validada nesse navegador antes de uma live. A queda do aplicativo aciona reconexão com espera progressiva; **Desconectar** cancela as tentativas.
+
+Combos podem executar uma ativação por unidade, calculando o acréscimo de `repeatCount`, ou uma ativação no encerramento. Identificadores recentes de mensagens evitam reexecuções em reconexões e recargas. Os identificadores e contadores são limitados; o cliente não garante entrega de eventos perdidos enquanto o TikFinity estiver desconectado. Cada marco de curtidas conta os novos recebimentos, sem conceder bônus pelo total histórico da live.
+
+**Pausar interações** descarta a fila e os novos eventos reais. O jogo manual continua disponível. **Simular evento** funciona mesmo durante essa pausa, aplica todas as regras correspondentes ao evento e altera o desafio atual, inclusive podendo concluir a meta. Use-o antes da transmissão. Fila limitada a 100 efeitos, com indicação de descartes, e até 30 regras por configuração.
+
+Meta, tabuleiro, cursor, regras e os últimos dez desafios ficam no armazenamento local, separados por conta e projeto. Ao recarregar ou retornar à página, as interações começam pausadas: confira o desafio, reconecte e retome. Não há sincronização entre dispositivos. Chrome/Edge com Web Locks mantêm apenas uma aba controlando o desafio; outra aba assume quando a primeira é fechada. Se o armazenamento falhar, o modo mostra um aviso.
+
+`npm run test:streamer` executa o fluxo de navegador com perfil temporário, projeto fictício e um servidor WebSocket de teste, sem usar a conta TikTok ou o banco real. O teste cobre regras, simulador, combos, pausa, recarga, meta, duas abas e os temas claro/escuro em cinco tamanhos de tela. Os registros locais ficam em `.firebase/streamer-browser-*`, ignorados pelo Git.
 
 Emuladores usam projeto fictício `demo-nextage-v2`. O executor filtra variáveis herdadas. Firestore requer Java 21+ e pode baixar artefatos no primeiro uso.
 

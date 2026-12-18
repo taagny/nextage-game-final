@@ -1,0 +1,457 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { createServer } from "node:http"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import path from "node:path"
+import { setTimeout as delay } from "node:timers/promises"
+import { debuggerClient as rawDebuggerClient, until } from "./helpers.mjs"
+
+function debuggerClient(url) {
+  const client = rawDebuggerClient(url)
+  return {
+    close: client.close,
+    send(method, params) {
+      let timer
+      return Promise.race([
+        client.send(method, params),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`CDP sem resposta: ${method}`)), 10000)
+        })
+      ]).finally(() => clearTimeout(timer))
+    }
+  }
+}
+
+async function listen(server) {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  return server.address().port
+}
+
+function eventFrame(event, data) {
+  const body = Buffer.from(JSON.stringify({ event, data }))
+  const header =
+    body.length < 126
+      ? Buffer.from([0x81, body.length])
+      : Buffer.from([0x81, 126, body.length >> 8, body.length & 255])
+  return Buffer.concat([header, body])
+}
+
+test(
+  "Streamer no Chrome: regras, WebSocket, combos, pausa, recarga, meta e controle entre abas",
+  { timeout: 180000 },
+  async () => {
+    const chrome = [
+      "C:/Program Files/Google/Chrome/Application/chrome.exe",
+      "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+    ].find(existsSync)
+    assert.ok(chrome, "Chrome ou Edge necessário.")
+    mkdirSync(".firebase", { recursive: true })
+    const profile = path.resolve(mkdtempSync(".firebase/streamer-browser-"))
+    const sockets = new Set()
+    const mock = createServer()
+    mock.on("upgrade", (request, socket) => {
+      const accept = createHash("sha1")
+        .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+        .digest("base64")
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`
+      )
+      sockets.add(socket)
+      socket.on("error", () => {})
+      socket.on("close", () => sockets.delete(socket))
+      socket.on("data", (data) => {
+        if ((data[0] & 15) === 8) socket.end(Buffer.from([0x88, 0]))
+      })
+    })
+    const socketPort = await listen(mock)
+    const reservation = createServer()
+    const appPort = await listen(reservation)
+    await new Promise((resolve) => reservation.close(resolve))
+    let output = ""
+    const app = spawn(
+      process.execPath,
+      [
+        "node_modules/vite/bin/vite.js",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(appPort),
+        "--strictPort"
+      ],
+      {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: {
+          ...process.env,
+          VITE_FIREBASE_API_KEY: "demo-key-streamer",
+          VITE_FIREBASE_AUTH_DOMAIN: "demo-nextage-streamer.firebaseapp.com",
+          VITE_FIREBASE_PROJECT_ID: "demo-nextage-streamer",
+          VITE_FIREBASE_APP_ID: "1:123:web:streamer",
+          VITE_CONTACT_EMAIL: "teste@example.invalid"
+        }
+      }
+    )
+    app.stdout.on("data", (data) => {
+      output = (output + data).slice(-10000)
+    })
+    app.stderr.on("data", (data) => {
+      output = (output + data).slice(-10000)
+    })
+    let browser, client, second
+    const storageKey = "nextage:streamer:v1:demo-nextage-streamer:guest"
+    const browserErrors = []
+    try {
+      await until(() => output.includes(`:${appPort}/`) || app.exitCode !== null)
+      assert.equal(app.exitCode, null, output)
+      browser = spawn(
+        chrome,
+        [
+          "--headless=new",
+          "--no-first-run",
+          "--no-default-browser-check",
+          "--remote-debugging-port=0",
+          `--user-data-dir=${profile}`,
+          "about:blank"
+        ],
+        { windowsHide: true, stdio: "ignore" }
+      )
+      await until(() => existsSync(path.join(profile, "DevToolsActivePort")))
+      const port = readFileSync(path.join(profile, "DevToolsActivePort"), "utf8").split(/\r?\n/)[0]
+      async function tab() {
+        const target = await (
+          await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: "PUT" })
+        ).json()
+        const c = debuggerClient(target.webSocketDebuggerUrl)
+        await c.send("Page.enable")
+        await c.send("Runtime.enable")
+        await c.send("Network.enable")
+        await c.send("Network.setBlockedURLs", {
+          urls: [
+            "*firestore.googleapis.com/*",
+            "*identitytoolkit.googleapis.com/*",
+            "*securetoken.googleapis.com/*"
+          ]
+        })
+        await c.send("Page.addScriptToEvaluateOnNewDocument", {
+          source: `window.confirm=()=>true; window.__streamerErrors=[]; window.addEventListener('error',e=>window.__streamerErrors.push(e.message)); window.addEventListener('unhandledrejection',e=>window.__streamerErrors.push(String(e.reason))); const NativeSocket=window.WebSocket; window.WebSocket=class extends NativeSocket{constructor(url,...args){super(url==='ws://localhost:21213/'?'ws://127.0.0.1:${socketPort}/':url,...args)}};`
+        })
+        const evaluate = async (expression) => {
+          const result = await c.send("Runtime.evaluate", {
+            expression,
+            returnByValue: true,
+            awaitPromise: true
+          })
+          if (result.exceptionDetails) throw Error(JSON.stringify(result.exceptionDetails))
+          return result.result.value
+        }
+        await c.send("Page.navigate", { url: `http://127.0.0.1:${appPort}/streamer` })
+        await until(() => evaluate("!!document.querySelector('.streamer-page')"))
+        return { ...c, targetId: target.id, evaluate }
+      }
+      client = await tab()
+      console.log("Streamer: página carregada.")
+      const evaluate = client.evaluate
+      const snapshot = () =>
+        evaluate(`JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)}))`)
+      const click = async (text) => {
+        await evaluate(
+          `(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)});if(!b||b.disabled)throw Error('Botão indisponível: '+${JSON.stringify(text)});b.click()})()`
+        )
+        await delay(60)
+      }
+      const fill = async (selector, value) => {
+        await evaluate(
+          `(()=>{const e=document.querySelector(${JSON.stringify(selector)});if(!e)throw Error('Campo ausente');e.focus();e.select()})()`
+        )
+        await client.send("Input.insertText", { text: String(value) })
+        await delay(30)
+      }
+      const label = async (name, value) => {
+        const tag = await evaluate(
+          `(()=>{const e=[...document.querySelectorAll('.streamer-rule-editor label')].find(l=>l.firstChild.textContent.trim()===${JSON.stringify(name)})?.querySelector('input,select');if(!e)throw Error('Campo ausente: '+${JSON.stringify(name)});e.id='streamer-test-field';return e.tagName})()`
+        )
+        if (tag === "SELECT")
+          await evaluate(
+            `(()=>{const e=document.getElementById('streamer-test-field');e.value=${JSON.stringify(String(value))};e.dispatchEvent(new Event('change',{bubbles:true}));e.removeAttribute('id')})()`
+          )
+        else {
+          await fill("#streamer-test-field", value)
+          await evaluate("document.getElementById('streamer-test-field')?.removeAttribute('id')")
+        }
+        await delay(30)
+      }
+      const sequence = async (expected) =>
+        until(async () => (await snapshot())?.challenge?.sequence === expected)
+      const sendGift = (giftId, count, end, id, groupId, type = 1) => {
+        for (const socket of sockets)
+          socket.write(
+            eventFrame("gift", {
+              msgId: id,
+              userId: "viewer-fixture",
+              nickname: "Público fictício",
+              giftId,
+              giftName: giftId === 5655 ? "Rosa" : "Teste",
+              giftType: type,
+              repeatCount: count,
+              repeatEnd: end,
+              groupId
+            })
+          )
+      }
+      await until(() =>
+        evaluate(
+          "![...document.querySelectorAll('button')].find(b=>b.textContent==='Preparar desafio')?.disabled"
+        )
+      )
+      await click("Preparar desafio")
+      await fill("input[name='initial']", "20")
+      await click("Iniciar desafio")
+      await sequence(20)
+      await click("Configurar interações")
+      async function addRule(name, gift, effect, quantity, combo = "unit") {
+        await click("Adicionar interação")
+        await label("Nome da interação", name)
+        await label("Nome exato ou ID do presente", gift)
+        await label("Executar", effect)
+        await label(effect === "winWords" ? "Palavras" : "Pontos", quantity)
+        await label("Combo de presentes", combo)
+        await click("Salvar interação")
+      }
+      await addRule("Rosa ajuda", "5655", "winWords", 10)
+      await addRule("Sabotagem", "999", "losePoints", 25)
+      await addRule("Combo do bem", "1000", "winWords", 50, "end")
+      assert.equal((await snapshot()).rules.length, 3)
+      await evaluate(
+        "document.querySelector('.streamer-rule').querySelectorAll('button')[2].click()"
+      )
+      await sequence(30)
+      await evaluate("document.querySelector('.streamer-close').click()")
+      await click("Retomar interações")
+      await click("Conectar TikFinity")
+      await until(() => sockets.size > 0)
+      await until(() =>
+        evaluate(
+          "document.querySelector('.streamer-connection').textContent==='Aplicativo conectado'"
+        )
+      )
+      sendGift(5655, 1, false, "a", "combo-a")
+      sendGift(5655, 3, false, "b", "combo-a")
+      sendGift(5655, 3, true, "c", "combo-a")
+      await sequence(60)
+      for (const socket of sockets) socket.destroy()
+      await until(() => sockets.size === 0)
+      await until(() => sockets.size > 0)
+      await until(() =>
+        evaluate(
+          "document.querySelector('.streamer-connection').textContent==='Aplicativo conectado'"
+        )
+      )
+      sendGift(5655, 3, true, "c", "combo-a")
+      await delay(700)
+      assert.equal((await snapshot()).challenge.sequence, 60)
+      sendGift(999, 1, true, "d", "combo-b", 0)
+      await sequence(35)
+      sendGift(1000, 2, false, "e", "combo-c")
+      await delay(600)
+      assert.equal((await snapshot()).challenge.sequence, 35)
+      sendGift(1000, 4, true, "f", "combo-c")
+      await sequence(85)
+      await click("Pausar interações")
+      sendGift(5655, 1, true, "paused", "combo-d")
+      await delay(600)
+      await click("Retomar interações")
+      sendGift(5655, 1, true, "paused", "combo-d")
+      await delay(600)
+      assert.equal((await snapshot()).challenge.sequence, 85)
+      await until(async () => !(await snapshot()).round.over)
+      const secret = (await snapshot()).round.secret
+      async function key(key) {
+        await client.send("Input.dispatchKeyEvent", { type: "keyDown", key })
+        await client.send("Input.dispatchKeyEvent", { type: "keyUp", key })
+      }
+      for (const letter of secret) await key(letter)
+      await key("Enter")
+      await sequence(86)
+      assert.equal((await snapshot()).challenge.stats.playedWins, 1)
+      assert.equal((await snapshot()).challenge.stats.giftWords, 90)
+      await click("Próxima palavra ↵")
+      await key("A")
+      await key("ArrowRight")
+      await key("M")
+      const beforeReload = await snapshot()
+      await client.send("Page.reload", { ignoreCache: true })
+      await until(() => evaluate("!!document.querySelector('.streamer-page')"))
+      await until(() =>
+        evaluate(
+          "![...document.querySelectorAll('button')].find(b=>b.textContent==='Novo desafio')?.disabled"
+        )
+      )
+      const afterReload = await snapshot()
+      assert.deepEqual(afterReload.round.board, beforeReload.round.board)
+      assert.equal(afterReload.round.secret, beforeReload.round.secret)
+      assert.equal(afterReload.round.currentCol, beforeReload.round.currentCol)
+      assert.equal(afterReload.challenge.sequence, 86)
+      assert.equal(afterReload.paused, true)
+      assert.equal(afterReload.rules.length, 3)
+      await click("Novo desafio")
+      await fill("input[name='target']", "5")
+      await click("Iniciar desafio")
+      await sequence(0)
+      await click("Configurar interações")
+      await evaluate(
+        "document.querySelector('.streamer-rule').querySelectorAll('button')[2].click()"
+      )
+      await sequence(10)
+      assert.equal((await snapshot()).challenge.status, "complete")
+      await evaluate("document.querySelector('.streamer-close').click()")
+      await click("Definir próxima meta")
+      await fill("input[name='target']", "20")
+      await click("Salvar meta e manter progresso")
+      assert.equal((await snapshot()).challenge.target, 20)
+      assert.equal((await snapshot()).challenge.sequence, 10)
+
+      await click("Próxima palavra ↵")
+
+      const layouts = []
+      for (const theme of ["dark", "light"]) {
+        await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`)
+        for (const [width, height] of [
+          [320, 740],
+          [390, 844],
+          [768, 1024],
+          [900, 500],
+          [1440, 900]
+        ]) {
+          await client.send("Emulation.setDeviceMetricsOverride", {
+            width,
+            height,
+            deviceScaleFactor: 1,
+            mobile: width < 600
+          })
+          await delay(60)
+          const layout = await evaluate(
+            `(()=>{const selectors=['.header','.header-left','.logo','.nav','.streamer-page','.streamer-score','.game-grid','.keyboard','.streamer-panel'];const outside=selectors.flatMap(s=>[...document.querySelectorAll(s)].filter(e=>{const r=e.getBoundingClientRect();return r.left < -1 || r.right > innerWidth+1}).map(()=>s));const logo=document.querySelector('.logo').getBoundingClientRect(),nav=document.querySelector('.nav').getBoundingClientRect();return {outside,headerOverlap:Math.min(logo.right,nav.right)-Math.max(logo.left,nav.left)>1&&Math.min(logo.bottom,nav.bottom)-Math.max(logo.top,nav.top)>1}})()`
+          )
+          layouts.push({ width, height, theme, ...layout })
+          if (width === 1440) {
+            const keyboardBottom = await evaluate(
+              "document.querySelector('.keyboard').getBoundingClientRect().bottom"
+            )
+            assert.ok(
+              keyboardBottom <= height,
+              `Teclado fora da tela: ${keyboardBottom} > ${height}`
+            )
+          }
+          const screenshot = await client.send("Page.captureScreenshot", {
+            format: "png",
+            captureBeyondViewport: false
+          })
+          writeFileSync(
+            path.join(profile, `${theme}-${width}x${height}.png`),
+            Buffer.from(screenshot.data, "base64")
+          )
+        }
+      }
+      writeFileSync(path.join(profile, "layouts.json"), JSON.stringify(layouts, null, 2))
+      assert.deepEqual(
+        layouts.filter((l) => l.outside.length || l.headerOverlap),
+        [],
+        JSON.stringify(layouts)
+      )
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 390,
+        height: 844,
+        deviceScaleFactor: 1,
+        mobile: true
+      })
+      await click("Configurar interações")
+      const modalOverflow = await evaluate(
+        "document.querySelector('.streamer-dialog').scrollWidth > document.querySelector('.streamer-dialog').clientWidth"
+      )
+      assert.equal(modalOverflow, false)
+      await key("Escape")
+      assert.equal(await evaluate("!!document.querySelector('.streamer-dialog')"), false)
+
+      second = await tab()
+      await delay(700)
+      assert.equal(
+        await second.evaluate(
+          "[...document.querySelectorAll('button')].find(b=>b.textContent==='Novo desafio').disabled"
+        ),
+        true
+      )
+      browserErrors.push(...(await evaluate("window.__streamerErrors")))
+      await client.send("Target.closeTarget", { targetId: client.targetId })
+      client.close()
+      client = null
+      await until(() =>
+        second.evaluate(
+          "![...document.querySelectorAll('button')].find(b=>b.textContent==='Novo desafio').disabled"
+        )
+      )
+      assert.equal(
+        await second.evaluate(
+          `JSON.parse(localStorage.getItem(${JSON.stringify(storageKey)})).challenge.sequence`
+        ),
+        10
+      )
+      browserErrors.push(...(await second.evaluate("window.__streamerErrors")))
+      assert.deepEqual(browserErrors, [])
+      writeFileSync(
+        path.join(profile, "verification.json"),
+        JSON.stringify(
+          {
+            websocketFixture: true,
+            source: "dados fictícios",
+            checked: [
+              "cadastro e persistência das regras",
+              "simulação durante pausa",
+              "combos por unidade e encerramento",
+              "deduplicação",
+              "eventos descartados durante pausa",
+              "vitória manual separada de bônus",
+              "recarga com palavra e cursor",
+              "conclusão e extensão da meta",
+              "10 layouts",
+              "modal mobile e Escape",
+              "controle exclusivo entre abas"
+            ],
+            browserErrors
+          },
+          null,
+          2
+        )
+      )
+      console.log(`Evidências locais: ${profile}`)
+    } catch (error) {
+      if (client) {
+        try {
+          writeFileSync(
+            path.join(profile, "failure.json"),
+            JSON.stringify(
+              {
+                error: String(error),
+                state: await client.evaluate(`localStorage.getItem(${JSON.stringify(storageKey)})`),
+                text: await client.evaluate("document.body.innerText")
+              },
+              null,
+              2
+            )
+          )
+        } catch {
+          /* A página pode já estar fechada. */
+        }
+      }
+      throw error
+    } finally {
+      client?.close()
+      second?.close()
+      browser?.kill()
+      app.kill()
+      for (const socket of sockets) socket.destroy()
+      await new Promise((resolve) => mock.close(resolve))
+    }
+  }
+)
