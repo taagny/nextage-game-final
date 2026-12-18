@@ -1,0 +1,247 @@
+import { test } from "node:test"
+import assert from "node:assert/strict"
+import {
+  createStreamerState,
+  streamerReducer,
+  validateStreamChallenge
+} from "../../src/utils/streamerGame.js"
+import { normalizeStreamEvent, validateStreamRule } from "../../src/utils/streamerRules.js"
+import {
+  loadStreamerState,
+  restoreStreamerState,
+  saveStreamerState
+} from "../../src/services/streamerStorage.js"
+
+const reduce = (state, action) =>
+  streamerReducer(state, {
+    now: 1000,
+    secret: "TERMO",
+    randomWord: "AMIGO",
+    blockedLetter: "T",
+    ...action
+  })
+function start(config = {}) {
+  return reduce(createStreamerState("TERMO"), {
+    type: "start",
+    id: "live-1",
+    config: { target: 500, ...config }
+  })
+}
+function effect(state, name, quantity = 1) {
+  return reduce(
+    {
+      ...state,
+      queue: [
+        {
+          effect: name,
+          quantity,
+          actor: "Fictício",
+          kind: ["winWords", "revealLetters", "restoreAttempts", "randomGuess"].includes(name)
+            ? "good"
+            : "bad"
+        }
+      ]
+    },
+    { type: "tick" }
+  )
+}
+function guess(state, word) {
+  for (const key of word) state = reduce(state, { type: "key", key })
+  return reduce(state, { type: "key", key: "ENTER", dictionary: new Set([word]) })
+}
+
+test("valida meta, início e desconto antes de iniciar", () => {
+  for (const config of [
+    { target: 0 },
+    { target: 10, initial: 10 },
+    { target: 1000001 },
+    { target: 100, penalty: -1 }
+  ])
+    assert.throws(() => validateStreamChallenge(config))
+  assert.equal(start().challenge.sequence, 0)
+})
+
+test("bônus 1, 10, 25 e 50 são separados das palavras acertadas jogando", () => {
+  for (const quantity of [1, 10, 25, 50]) {
+    const next = effect(start(), "winWords", quantity)
+    assert.equal(next.challenge.sequence, quantity)
+    assert.equal(next.challenge.stats.giftWords, quantity)
+    assert.equal(next.challenge.stats.playedWins, 0)
+    assert.equal(next.round.won, true)
+    assert.deepEqual(next.round.results[0], Array(5).fill("correct"))
+  }
+})
+
+test("vitória manual soma somente um; efeitos retiram pontos sem valores negativos", () => {
+  let state = guess(start(), "TERMO")
+  assert.equal(state.challenge.stats.playedWins, 1)
+  assert.equal(state.challenge.sequence, 1)
+  state = effect(state, "losePoints", 50)
+  assert.equal(state.challenge.sequence, 0)
+  assert.equal(state.challenge.stats.playedLosses, 0)
+})
+
+test("derrota manual respeita zerar ou descontar e sabotagem não é derrota manual", () => {
+  for (const lossMode of ["reset", "deduct"]) {
+    let state = start({ initial: 20, lossMode, penalty: 3 })
+    for (let i = 0; i < 6; i++) state = guess(state, "AMIGO")
+    assert.equal(state.challenge.sequence, lossMode === "reset" ? 0 : 17)
+    assert.equal(state.challenge.stats.playedLosses, 1)
+    state = reduce(state, { type: "next" })
+    state = effect(state, "loseRound")
+    assert.equal(state.challenge.stats.audienceLosses, 1)
+    assert.equal(state.challenge.stats.playedLosses, 1)
+  }
+})
+
+test("revelação, devolução de tentativas e bloqueio não corrompem tabuleiro", () => {
+  let state = effect(start(), "revealLetters", 2)
+  assert.deepEqual(state.round.hints, [0, 1])
+  state = guess(state, "AMIGO")
+  assert.equal(state.round.currentRow, 1)
+  state = effect(state, "restoreAttempts", 1)
+  assert.equal(state.round.currentRow, 0)
+  assert.deepEqual(state.round.board[0], Array(5).fill(""))
+  assert.equal(state.round.results[0], null)
+  state = effect(state, "blockKey", 2)
+  state = reduce(state, { type: "key", key: "T", now: 1500 })
+  assert.equal(state.round.board[0][0], "")
+  state = reduce(state, { type: "tick", now: 3001 })
+  state = reduce(state, { type: "key", key: "T", now: 3002 })
+  assert.equal(state.round.board[0][0], "T")
+})
+
+test("palavra aleatória é uma tentativa avaliada, não uma vitória garantida", () => {
+  const next = effect(start(), "randomGuess")
+  assert.equal(next.round.board[0].join(""), "AMIGO")
+  assert.equal(next.round.currentRow, 1)
+  assert.equal(next.challenge.sequence, 0)
+})
+
+test("devolver tentativas antes do primeiro envio preserva a palavra em digitação", () => {
+  let state = reduce(start(), { type: "key", key: "T" })
+  state = effect(state, "restoreAttempts", 1)
+  assert.equal(state.round.board[0][0], "T")
+  assert.equal(state.round.currentCol, 1)
+})
+
+test("meta concluída interrompe a fila; modo continuar conserva novas interações", () => {
+  const complete = effect(start({ target: 10 }), "winWords", 25)
+  assert.equal(complete.challenge.status, "complete")
+  assert.equal(complete.paused, true)
+  assert.equal(effect(complete, "resetSequence").challenge.sequence, 25)
+  const continued = effect(start({ target: 10, goalAction: "continue" }), "winWords", 25)
+  assert.equal(continued.challenge.status, "running")
+  assert.equal(effect(continued, "resetSequence").challenge.sequence, 0)
+})
+
+test("retoma após recarga com cursor e rodada, pausada e sem reexecutar efeitos pendentes", () => {
+  let state = start()
+  state = reduce(state, { type: "key", key: "T" })
+  state = reduce(state, { type: "select", row: 0, column: 3 })
+  state.queue = [{ effect: "winWords", quantity: 50 }]
+  const restored = restoreStreamerState(JSON.parse(JSON.stringify(state)), "AMIGO")
+  assert.equal(restored.round.secret, "TERMO")
+  assert.equal(restored.round.board[0][0], "T")
+  assert.equal(restored.round.currentCol, 3)
+  assert.equal(restored.paused, true)
+  assert.deepEqual(restored.queue, [])
+})
+
+test("armazenamento inválido e quota retornam aviso; cursor inválido é recusado", () => {
+  const bad = { getItem: () => "{invalido" }
+  assert.match(loadStreamerState("teste", "TERMO", bad).error, /recuperar/)
+  assert.match(
+    saveStreamerState("teste", start(), {
+      setItem: () => {
+        throw Error("Quota")
+      }
+    }),
+    /salvar/
+  )
+  const state = start()
+  state.round.currentRow = "0"
+  assert.throws(() => restoreStreamerState(state, "AMIGO"))
+})
+
+test("simulação não modifica os contadores de eventos reais e funciona durante a pausa", () => {
+  let state = start()
+  state = reduce(state, {
+    type: "save-rule",
+    rule: validateStreamRule({
+      id: "likes",
+      event: "like",
+      effect: "winWords",
+      quantity: 10,
+      threshold: 100
+    })
+  })
+  state.tracking.totalLikes = 100000
+  state = reduce(state, { type: "pause", value: true })
+  state = reduce(state, {
+    type: "event",
+    simulated: true,
+    event: normalizeStreamEvent({ event: "like", data: { likeCount: 100 } })
+  })
+  assert.equal(state.tracking.totalLikes, 100000)
+  state = reduce(state, { type: "tick" })
+  assert.equal(state.challenge.sequence, 10)
+  assert.equal(state.history[0].simulated, true)
+})
+
+test("fila tem limite e edição conserva a ordem das regras", () => {
+  let state = start()
+  const make = (id) =>
+    validateStreamRule({ id, event: "gift", gift: "1", effect: "randomGuess", quantity: 1 })
+  state = reduce(state, { type: "save-rule", rule: make("a") })
+  state = reduce(state, { type: "save-rule", rule: make("b") })
+  state = reduce(state, { type: "save-rule", rule: { ...make("a"), enabled: false } })
+  assert.deepEqual(
+    state.rules.map((r) => r.id),
+    ["a", "b"]
+  )
+  state = reduce(state, {
+    type: "event",
+    event: normalizeStreamEvent({ event: "gift", data: { giftId: 1, repeatCount: 500 } })
+  })
+  assert.equal(state.queue.length, 100)
+  assert.ok(state.dropped > 0)
+})
+
+test("novo desafio arquiva o anterior, preserva regras e limpa histórico de seguidores", () => {
+  let state = effect(start(), "winWords", 25)
+  state.tracking.follows = ["ficticio"]
+  state = reduce(state, { type: "start", id: "live-2", config: { target: 100 } })
+  assert.equal(state.challenge.sequence, 0)
+  assert.equal(state.previous[0].sequence, 25)
+  assert.deepEqual(state.tracking.follows, [])
+})
+
+test("o envio valida a linha atual mesmo em uma sequência de ações agrupadas", () => {
+  const dictionary = new Set(["TERMO"])
+  let state = start()
+  for (const key of [..."TERMO", "ENTER"]) state = reduce(state, { type: "key", key, dictionary })
+  assert.equal(state.challenge.stats.playedWins, 1)
+  state = reduce(state, { type: "next" })
+  for (const key of [..."TERMA", "ENTER"]) state = reduce(state, { type: "key", key, dictionary })
+  assert.equal(state.round.currentRow, 0)
+  assert.equal(state.round.over, false)
+  assert.match(state.notice, /dicionário/)
+})
+
+test("bloqueio do próprio acesso ao localStorage também retorna aviso", () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage")
+  try {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      get() {
+        throw new Error("SecurityError")
+      }
+    })
+    assert.match(loadStreamerState("teste", "TERMO").error, /recuperar/)
+    assert.match(saveStreamerState("teste", start()), /salvar/)
+  } finally {
+    if (original) Object.defineProperty(globalThis, "localStorage", original)
+    else Reflect.deleteProperty(globalThis, "localStorage")
+  }
+})
