@@ -49,30 +49,32 @@ export default function StreamerBoard({
           </div>
         ))}
       </div>
-      <div className="streamer-round-feedback" role="status">
-        {state.notice ||
-          (dictionaryError
-            ? "Não foi possível carregar o dicionário. Recarregue para tentar novamente."
-            : !dictionaryReady
-              ? "Carregando dicionário…"
-              : round.over
-                ? `A palavra era ${round.secret}.`
-                : "Clique em uma casa ou use as setas para mover o cursor.")}
+      <div className="streamer-board-messages">
+        <div className="streamer-round-feedback" role="status">
+          {state.notice ||
+            (dictionaryError
+              ? "Não foi possível carregar o dicionário. Recarregue para tentar novamente."
+              : !dictionaryReady
+                ? "Carregando dicionário…"
+                : round.over
+                  ? `A palavra era ${round.secret}.`
+                  : "Clique em uma casa ou use as setas para mover o cursor.")}
+        </div>
+        {round.hints.length > 0 && (
+          <p className="streamer-hints">
+            Pistas:{" "}
+            {[...round.hints]
+              .sort()
+              .map((index) => `${index + 1}ª posição: ${round.secret[index]}`)
+              .join(" · ")}
+          </p>
+        )}
+        {Object.keys(round.blocked).length > 0 && (
+          <p className="streamer-error">
+            Letras bloqueadas temporariamente: {Object.keys(round.blocked).join(", ")}
+          </p>
+        )}
       </div>
-      {round.hints.length > 0 && (
-        <p className="streamer-hints">
-          Pistas:{" "}
-          {[...round.hints]
-            .sort()
-            .map((index) => `${index + 1}ª posição: ${round.secret[index]}`)
-            .join(" · ")}
-        </p>
-      )}
-      {Object.keys(round.blocked).length > 0 && (
-        <p className="streamer-error">
-          Letras bloqueadas temporariamente: {Object.keys(round.blocked).join(", ")}
-        </p>
-      )}
       {round.over && playing && (
         <button className="streamer-button streamer-primary" onClick={() => send({ type: "next" })}>
           Próxima palavra ↵

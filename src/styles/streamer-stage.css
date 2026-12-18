@@ -1,0 +1,228 @@
+.streamer-workspace {
+  margin-top: 24px;
+}
+.streamer-capture {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+.streamer-stage {
+  /* O quadro é vertical mesmo quando o painel está aberto num monitor horizontal. */
+  width: min(100%, 440px, calc((100dvh - 220px) * 9 / 16));
+  aspect-ratio: 9 / 16;
+  flex: 0 0 auto;
+  container-type: size;
+  background: var(--page-bg);
+  color: var(--text);
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.streamer-stage-content {
+  height: 100%;
+  padding: 3cqw;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 2cqw;
+}
+.streamer-stage-brand {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 2cqw;
+}
+.streamer-stage-brand > span:first-child {
+  font-family: "Creepster", cursive;
+  font-size: 8cqw;
+  line-height: 1.05;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+.streamer-stage-badge {
+  color: var(--muted);
+  font-size: 2.3cqw;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+}
+.streamer-live-goal {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  padding: 2cqw 0;
+}
+.streamer-live-goal-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 2cqw;
+  font-size: 2.4cqw;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--muted);
+}
+.streamer-live-goal-label > span:first-child {
+  color: var(--accent);
+}
+.streamer-stage .streamer-score {
+  flex-wrap: nowrap;
+  gap: 2cqw;
+  margin: 1cqw 0;
+}
+.streamer-stage .streamer-score strong {
+  font-size: 10cqw;
+  line-height: 1.05;
+}
+.streamer-stage .streamer-score-long strong {
+  font-size: 8cqw;
+}
+.streamer-stage .streamer-score > span {
+  font-size: 4cqw;
+  white-space: nowrap;
+}
+.streamer-live-goal progress {
+  display: block;
+  width: 100%;
+  height: 1cqw;
+  border: 0;
+  border-radius: 1cqw;
+  overflow: hidden;
+  accent-color: var(--accent);
+}
+.streamer-live-goal progress::-webkit-progress-bar {
+  background: var(--control-bg);
+}
+.streamer-live-goal progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.3s;
+}
+.streamer-live-loss {
+  font-size: 2.5cqw;
+  color: var(--muted);
+  line-height: 1.2;
+  margin-top: 1cqw;
+}
+.streamer-stage .streamer-board {
+  --game-tile-size: min(10.5cqw, calc((100cqh - 115cqw) / 6));
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  justify-content: center;
+  gap: 1cqw;
+}
+.streamer-stage .streamer-board-heading {
+  margin: 0;
+}
+.streamer-stage .streamer-board-heading > span {
+  display: none;
+}
+.streamer-stage .streamer-board-heading > p {
+  margin: 0;
+  font-size: 3cqw;
+  line-height: 1.2;
+}
+.streamer-stage .game-grid,
+.streamer-stage .game-row {
+  gap: 1cqw;
+}
+.streamer-stage .game-tile {
+  font-size: calc(var(--game-tile-size) * 0.52);
+  border-width: max(1px, 0.35cqw);
+  border-radius: 0.5cqw;
+  flex: 0 0 auto;
+}
+.streamer-stage .streamer-board-messages {
+  min-height: 14cqw;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.5cqw;
+  text-align: center;
+}
+.streamer-stage .streamer-round-feedback,
+.streamer-stage .streamer-hints,
+.streamer-stage .streamer-board-messages > .streamer-error {
+  min-height: 0;
+  margin: 0;
+  font-size: 2.7cqw;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.streamer-stage .keyboard {
+  width: 100%;
+  margin: 0;
+  gap: 0.8cqw;
+}
+.streamer-stage .keyboard-row {
+  gap: 0.8cqw;
+}
+.streamer-stage .key {
+  height: 8cqw;
+  padding: 0 0.3cqw;
+  font-size: 2.5cqw;
+  border-radius: 0.8cqw;
+}
+.streamer-stage .streamer-board > .streamer-button {
+  min-height: 8cqw;
+  padding: 1.5cqw 3cqw;
+  font-size: 3cqw;
+  border-radius: 1cqw;
+}
+.streamer-stage-alert {
+  min-height: 10cqw;
+  padding: 1.5cqw 2cqw;
+  background: var(--auth-bg);
+  border-left: 0.65cqw solid var(--success);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.7cqw;
+}
+.streamer-stage-alert.bad {
+  border-left-color: var(--error-text);
+}
+.streamer-stage-alert > span {
+  color: var(--muted);
+  font-size: 2.5cqw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.streamer-stage-alert > strong {
+  font-size: 3.1cqw;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.streamer-capture-caption {
+  max-width: 440px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+.streamer-stage:fullscreen {
+  width: min(100vw, 56.25dvh);
+  height: min(100dvh, calc(100vw * 16 / 9));
+  margin: auto;
+  border: 0;
+  border-radius: 0;
+}
+.streamer-stage::backdrop {
+  background: #000;
+}
+.streamer-sidebar .streamer-goal-complete {
+  flex-direction: column;
+  align-items: start;
+  gap: 12px;
+  margin-bottom: 18px;
+  font-size: 0.85rem;
+}
+@media (max-width: 700px) {
+  .streamer-stage {
+    width: min(100%, 440px);
+  }
+  .streamer-page-heading {
+    gap: 12px;
+  }
+}

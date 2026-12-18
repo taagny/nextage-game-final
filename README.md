@@ -31,6 +31,8 @@ node scripts/measure-v2.mjs
 
 Abra **Streamer** no cabeçalho, ou acesse `/streamer`. Crie um desafio com meta e sequência inicial. Escolha se uma derrota zera a sequência ou desconta pontos, e se a meta encerra o desafio ou permite continuar. O modo funciona também como visitante; seus resultados são separados do Clássico, do Runner e dos rankings.
 
+A área do jogo tem proporção **vertical 9:16**, inclusive no computador: marca, meta, tabuleiro, teclado e última interação ficam no mesmo quadro. Os controles do streamer ficam ao lado, ou abaixo em telas estreitas. No OBS ou TikTok LIVE Studio, selecione somente esse quadro como área de captura. **Tela cheia 9:16** amplia o quadro e mantém a proporção com barras pretas quando necessário; pressione Esc para voltar ao painel. A partida e a conexão continuam durante essa mudança. Configure a live e retome as interações antes de ampliar.
+
 Em **Configurar interações**, adicione regras para presentes, seguidores, compartilhamentos, inscrições, comandos exatos no chat ou marcos de curtidas. Cada regra escolhe um efeito, quantidade e intervalo mínimo entre ativações. Os efeitos disponíveis são bônus de palavras, revelação de letras, devolução de tentativas, tentativa aleatória, retirada de pontos, derrota na rodada, reinício da sequência e bloqueio temporário de uma letra. Para presentes, informe o nome exato ou o ID; presentes recebidos pelo aplicativo também aparecem na lista de sugestões.
 
 Os bônus de 10, 25 ou 50 palavras avançam o contador do desafio de uma vez, sem abrir vários modais. **Palavras acertadas jogando** e **Palavras por interações** são contadores diferentes. Retirar pontos não equivale a uma derrota, e a sequência nunca fica negativa. O histórico distingue ajudas, sabotagens e testes.
@@ -49,7 +51,7 @@ Combos podem executar uma ativação por unidade, calculando o acréscimo de `re
 
 Meta, tabuleiro, cursor, regras e os últimos dez desafios ficam no armazenamento local, separados por conta e projeto. Ao recarregar ou retornar à página, as interações começam pausadas: confira o desafio, reconecte e retome. Não há sincronização entre dispositivos. Chrome/Edge com Web Locks mantêm apenas uma aba controlando o desafio; outra aba assume quando a primeira é fechada. Se o armazenamento falhar, o modo mostra um aviso.
 
-`npm run test:streamer` executa o fluxo de navegador com perfil temporário, projeto fictício e um servidor WebSocket de teste, sem usar a conta TikTok ou o banco real. O teste cobre regras, simulador, combos, pausa, recarga, meta, duas abas e os temas claro/escuro em cinco tamanhos de tela. Os registros locais ficam em `.firebase/streamer-browser-*`, ignorados pelo Git.
+`npm run test:streamer` executa o fluxo de navegador com perfil temporário, projeto fictício e um servidor WebSocket de teste, sem usar a conta TikTok ou o banco real. O teste cobre regras, simulador, combos, pausa, recarga, meta, duas abas e os temas claro/escuro em sete tamanhos de tela. Confere também se pistas e bloqueios cabem no quadro vertical, a tela cheia em 1080 × 1920 e o retorno ao painel sem perder a partida. Os registros locais ficam em `.firebase/streamer-browser-*`, ignorados pelo Git.
 
 Emuladores usam projeto fictício `demo-nextage-v2`. O executor filtra variáveis herdadas. Firestore requer Java 21+ e pode baixar artefatos no primeiro uso.
 

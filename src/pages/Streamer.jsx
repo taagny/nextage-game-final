@@ -1,13 +1,14 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { useAuth } from "../context/useAuth"
 import { useStreamer } from "../hooks/useStreamer.js"
 import { useBoardKeyboard } from "../hooks/useBoardKeyboard.js"
-import StreamerBoard from "../components/streamer/StreamerBoard"
+import StreamerStage from "../components/streamer/StreamerStage"
 import StreamerChallengeForm from "../components/streamer/StreamerChallengeForm"
 import StreamerDialog from "../components/streamer/StreamerDialog"
 import StreamerRules from "../components/streamer/StreamerRules"
 import "../styles/streamer.css"
+import "../styles/streamer-stage.css"
 
 const number = (n) => n.toLocaleString("pt-BR")
 const CONNECTION_LABELS = {
@@ -40,6 +41,8 @@ function StreamerSession({ ownerId }) {
   } = useStreamer(ownerId)
   const [dialog, setDialog] = useState(null)
   const [targetError, setTargetError] = useState("")
+  const [stageError, setStageError] = useState("")
+  const stageRef = useRef(null)
   const challenge = state.challenge
   const running = challenge?.status === "running"
   useBoardKeyboard(pressKey, hasControl && running)
@@ -47,6 +50,16 @@ function StreamerSession({ ownerId }) {
   function openRules() {
     send({ type: "pause", value: true })
     setDialog("rules")
+  }
+  async function expandStage() {
+    try {
+      await stageRef.current.requestFullscreen()
+      setStageError("")
+    } catch {
+      setStageError(
+        "Não foi possível abrir a tela cheia. Você pode capturar o quadro 9:16 diretamente no painel."
+      )
+    }
   }
   function start(config) {
     if (
@@ -81,13 +94,22 @@ function StreamerSession({ ownerId }) {
           <h2>{challenge ? "Desafio da live" : "Você joga. O público decide."}</h2>
           {!challenge && <p>Uma meta por live. Ajuda de um lado, sabotagem do outro.</p>}
         </div>
-        <button
-          className="streamer-button"
-          disabled={!hasControl}
-          onClick={() => setDialog("challenge")}
-        >
-          Novo desafio
-        </button>
+        <div className="streamer-actions">
+          <button
+            className="streamer-button"
+            onClick={expandStage}
+            disabled={!document.fullscreenEnabled}
+          >
+            Tela cheia 9:16
+          </button>
+          <button
+            className="streamer-button"
+            disabled={!hasControl}
+            onClick={() => setDialog("challenge")}
+          >
+            Novo desafio
+          </button>
+        </div>
       </div>
       {!hasControl && (
         <p className="streamer-alert" role="status">
@@ -101,67 +123,47 @@ function StreamerSession({ ownerId }) {
           {storageError}
         </p>
       )}
-      <section className="streamer-goal" aria-label="Meta do desafio">
-        <div>
-          <span className="streamer-eyebrow">SEQUÊNCIA DA LIVE</span>
-          <div className="streamer-score">
-            <strong data-testid="streamer-sequence">{number(challenge?.sequence ?? 0)}</strong>
-            <span>/ {challenge ? number(challenge.target) : "—"}</span>
-          </div>
-        </div>
-        <div className="streamer-goal-detail">
-          <p>
-            {!challenge
-              ? "Prepare sua próxima live"
-              : challenge.status === "ended"
-                ? "Desafio encerrado"
-                : challenge.reachedAt !== null
-                  ? "Meta alcançada!"
-                  : "Público do bem × público do mal"}
-          </p>
-          <p className="streamer-small">
-            {challenge
-              ? `Derrota: ${challenge.lossMode === "reset" ? "zera a sequência" : `desconta ${challenge.penalty}`}.`
-              : "Seu progresso do Clássico e do Runner continua separado."}
-          </p>
-          {challenge && (
-            <progress
-              value={Math.min(challenge.sequence, challenge.target)}
-              max={challenge.target}
-              aria-label="Progresso da meta"
-            />
-          )}
-        </div>
-      </section>
-      {challenge?.reachedAt !== null && challenge?.reachedAt !== undefined && (
-        <div className="streamer-goal-complete" role="status">
-          <p>
-            Meta de {number(challenge.target)} alcançada.{" "}
-            {challenge.status === "complete"
-              ? "O desafio foi concluído e as interações foram pausadas."
-              : "Você pode continuar jogando."}
-          </p>
-          <button
-            className="streamer-button"
-            disabled={!hasControl}
-            onClick={() => setDialog("extend")}
-          >
-            Definir próxima meta
-          </button>
-        </div>
+      {stageError && (
+        <p className="streamer-alert" role="alert">
+          {stageError}
+        </p>
       )}
       <div className="streamer-workspace">
-        <StreamerBoard
-          state={state}
-          hasControl={hasControl}
-          pressKey={pressKey}
-          send={send}
-          dictionaryReady={dictionaryReady}
-          dictionaryError={dictionaryError}
-        />
+        <div className="streamer-capture">
+          <StreamerStage
+            stageRef={stageRef}
+            state={state}
+            hasControl={hasControl}
+            pressKey={pressKey}
+            send={send}
+            dictionaryReady={dictionaryReady}
+            dictionaryError={dictionaryError}
+          />
+          <p className="streamer-capture-caption">
+            Capture apenas o quadro 9:16 no OBS ou LIVE Studio. Em tela cheia, pressione Esc para
+            voltar aos controles.
+          </p>
+        </div>
         <aside className="streamer-sidebar">
           <section className="streamer-panel">
             <h3>Controle da live</h3>
+            {challenge?.reachedAt != null && (
+              <div className="streamer-goal-complete" role="status">
+                <p>
+                  Meta de {number(challenge.target)} alcançada.{" "}
+                  {challenge.status === "complete"
+                    ? "Desafio concluído; interações pausadas."
+                    : "Você pode continuar jogando."}
+                </p>
+                <button
+                  className="streamer-button"
+                  disabled={!hasControl}
+                  onClick={() => setDialog("extend")}
+                >
+                  Definir próxima meta
+                </button>
+              </div>
+            )}
             <p
               className={`streamer-connection ${connection === "connected" ? "connected" : ""}`}
               role="status"
@@ -259,7 +261,7 @@ function StreamerSession({ ownerId }) {
           )}
           <section className="streamer-panel">
             <h3>Últimas interações</h3>
-            <p className="streamer-latest" role="status">
+            <p className="streamer-latest">
               {state.history[0]
                 ? `${state.history[0].actor}: ${state.history[0].text}`
                 : "Os efeitos aparecerão aqui."}

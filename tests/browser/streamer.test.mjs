@@ -215,7 +215,15 @@ test(
         await label("Nome da interação", name)
         await label("Nome exato ou ID do presente", gift)
         await label("Executar", effect)
-        await label(effect === "winWords" ? "Palavras" : "Pontos", quantity)
+        await label(
+          {
+            winWords: "Palavras",
+            losePoints: "Pontos",
+            revealLetters: "Letras",
+            blockKey: "Segundos"
+          }[effect],
+          quantity
+        )
         await label("Combo de presentes", combo)
         await click("Salvar interação")
       }
@@ -314,15 +322,40 @@ test(
 
       await click("Próxima palavra ↵")
 
+      // Pistas e sabotagens precisam caber no quadro junto com o teclado.
+      await click("Configurar interações")
+      await addRule("Pistas na tela vertical", "2000", "revealLetters", 5)
+      await addRule("Bloqueio na tela vertical", "2001", "blockKey", 120)
+      await evaluate(
+        "[...document.querySelectorAll('.streamer-rule')].slice(-2).forEach(r=>r.querySelectorAll('button')[2].click())"
+      )
+      await until(
+        async () =>
+          (await snapshot()).round.hints.length === 5 &&
+          Object.keys((await snapshot()).round.blocked).length === 1
+      )
+      await evaluate("document.querySelector('.streamer-close').click()")
+
+      async function verticalLayout() {
+        return evaluate(`(()=>{
+          const stage=document.querySelector('.streamer-stage'), content=stage.querySelector('.streamer-stage-content'), frame=stage.getBoundingClientRect();
+          const selectors=['.streamer-stage-brand','.streamer-live-goal','.game-tile','.streamer-board-messages','.keyboard-row','.streamer-stage-alert'];
+          const outside=selectors.flatMap(s=>[...stage.querySelectorAll(s)].filter(e=>{const r=e.getBoundingClientRect();return r.height>0&&(r.left<frame.left-1||r.right>frame.right+1||r.top<frame.top-1||r.bottom>frame.bottom+1)}).map(()=>s));
+          const keyboard=stage.querySelector('.keyboard')?.getBoundingClientRect(), alert=stage.querySelector('.streamer-stage-alert').getBoundingClientRect();
+          return {width:frame.width,height:frame.height,ratio:frame.width/frame.height,outside,overflow:content.scrollHeight>content.clientHeight+1,overlap:!!keyboard&&keyboard.bottom>alert.top+1};
+        })()`)
+      }
       const layouts = []
       for (const theme of ["dark", "light"]) {
         await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)}`)
         for (const [width, height] of [
           [320, 740],
+          [360, 640],
           [390, 844],
           [768, 1024],
           [900, 500],
-          [1440, 900]
+          [1440, 900],
+          [1080, 1920]
         ]) {
           await client.send("Emulation.setDeviceMetricsOverride", {
             width,
@@ -335,6 +368,12 @@ test(
             `(()=>{const selectors=['.header','.header-left','.logo','.nav','.streamer-page','.streamer-score','.game-grid','.keyboard','.streamer-panel'];const outside=selectors.flatMap(s=>[...document.querySelectorAll(s)].filter(e=>{const r=e.getBoundingClientRect();return r.left < -1 || r.right > innerWidth+1}).map(()=>s));const logo=document.querySelector('.logo').getBoundingClientRect(),nav=document.querySelector('.nav').getBoundingClientRect();return {outside,headerOverlap:Math.min(logo.right,nav.right)-Math.max(logo.left,nav.left)>1&&Math.min(logo.bottom,nav.bottom)-Math.max(logo.top,nav.top)>1}})()`
           )
           layouts.push({ width, height, theme, ...layout })
+          const vertical = await verticalLayout()
+          layouts.at(-1).vertical = vertical
+          assert.ok(Math.abs(vertical.ratio - 9 / 16) < 0.002, JSON.stringify(vertical))
+          assert.deepEqual(vertical.outside, [], JSON.stringify(vertical))
+          assert.equal(vertical.overflow, false, JSON.stringify(vertical))
+          assert.equal(vertical.overlap, false, JSON.stringify(vertical))
           if (width === 1440) {
             const keyboardBottom = await evaluate(
               "document.querySelector('.keyboard').getBoundingClientRect().bottom"
@@ -373,6 +412,47 @@ test(
       assert.equal(modalOverflow, false)
       await key("Escape")
       assert.equal(await evaluate("!!document.querySelector('.streamer-dialog')"), false)
+
+      // Captura ampliada em 1080 × 1920, sem os controles do painel.
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 1080,
+        height: 1920,
+        deviceScaleFactor: 1,
+        mobile: false
+      })
+      await client.send("Page.bringToFront")
+      const fullscreenButton = await evaluate(
+        `(()=>{const b=[...document.querySelectorAll('button')].find(b=>b.textContent==='Tela cheia 9:16');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`
+      )
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        button: "left",
+        clickCount: 1,
+        ...fullscreenButton
+      })
+      await client.send("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        button: "left",
+        clickCount: 1,
+        ...fullscreenButton
+      })
+      await until(() =>
+        evaluate("document.fullscreenElement?.classList.contains('streamer-stage')")
+      )
+      const fullscreen = await verticalLayout()
+      assert.equal(fullscreen.width, 1080)
+      assert.equal(fullscreen.height, 1920)
+      assert.deepEqual(fullscreen.outside, [])
+      assert.equal(fullscreen.overflow || fullscreen.overlap, false, JSON.stringify(fullscreen))
+      const capture = await client.send("Page.captureScreenshot", { format: "png" })
+      writeFileSync(
+        path.join(profile, "transmissao-1080x1920.png"),
+        Buffer.from(capture.data, "base64")
+      )
+      const beforeFullscreenExit = (await snapshot()).round.board
+      await evaluate("document.exitFullscreen()")
+      await until(() => evaluate("!document.fullscreenElement"))
+      assert.deepEqual((await snapshot()).round.board, beforeFullscreenExit)
 
       second = await tab()
       await delay(700)
@@ -414,7 +494,8 @@ test(
               "vitória manual separada de bônus",
               "recarga com palavra e cursor",
               "conclusão e extensão da meta",
-              "10 layouts",
+              "14 layouts com quadro 9:16, pistas e tecla bloqueada",
+              "tela cheia 1080 × 1920 e retorno sem perder a partida",
               "modal mobile e Escape",
               "controle exclusivo entre abas"
             ],
