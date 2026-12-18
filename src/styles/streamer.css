@@ -435,6 +435,31 @@
   color: var(--muted);
   line-height: 1.6;
 }
+.streamer-gift-status {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--input-border);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.streamer-gift-status h4 {
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+}
+.streamer-gift-status code {
+  color: var(--link);
+  user-select: text;
+}
+.streamer-gift-status time {
+  display: block;
+  color: var(--muted);
+  font-size: 0.7rem;
+  margin-top: 8px;
+}
+.streamer-gift-status .streamer-small {
+  margin-top: 8px;
+}
 @media (max-width: 900px) {
   .streamer-page {
     padding: 24px 20px;

@@ -192,7 +192,7 @@ test(
               userId: "viewer-fixture",
               nickname: "Público fictício",
               giftId,
-              giftName: giftId === 5655 ? "Rosa" : "Teste",
+              giftName: giftId === 5655 ? "Rose" : "Teste",
               giftType: type,
               repeatCount: count,
               repeatEnd: end,
@@ -248,6 +248,25 @@ test(
       sendGift(5655, 3, false, "b", "combo-a")
       sendGift(5655, 3, true, "c", "combo-a")
       await sequence(60)
+      assert.equal(
+        await evaluate(
+          "document.querySelector('.streamer-sidebar .streamer-gift-status code').textContent"
+        ),
+        "5655"
+      )
+      assert.match(
+        await evaluate(
+          "document.querySelector('.streamer-sidebar .streamer-gift-status').innerText"
+        ),
+        /Rose/
+      )
+      sendGift(9998, 1, true, "unmatched", "combo-unmatched", 0)
+      await until(() =>
+        evaluate(
+          "document.querySelector('.streamer-sidebar .streamer-gift-status').textContent.includes('Nenhuma regra corresponde')"
+        )
+      )
+      assert.equal((await snapshot()).challenge.sequence, 60)
       for (const socket of sockets) socket.destroy()
       await until(() => sockets.size === 0)
       await until(() => sockets.size > 0)
@@ -268,6 +287,11 @@ test(
       await sequence(85)
       await click("Pausar interações")
       sendGift(5655, 1, true, "paused", "combo-d")
+      await until(() =>
+        evaluate(
+          "document.querySelector('.streamer-sidebar .streamer-gift-status').textContent.includes('Recebido com as interações pausadas')"
+        )
+      )
       await delay(600)
       await click("Retomar interações")
       sendGift(5655, 1, true, "paused", "combo-d")
@@ -303,6 +327,12 @@ test(
       assert.equal(afterReload.challenge.sequence, 86)
       assert.equal(afterReload.paused, true)
       assert.equal(afterReload.rules.length, 3)
+      assert.match(
+        await evaluate(
+          "document.querySelector('.streamer-sidebar .streamer-gift-status').innerText"
+        ),
+        /Nenhum presente reconhecido/
+      )
       await click("Novo desafio")
       await fill("input[name='target']", "5")
       await click("Iniciar desafio")

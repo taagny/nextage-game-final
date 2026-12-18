@@ -175,7 +175,8 @@ export function loadStreamerState(key, secret, storage) {
 export function saveStreamerState(key, state, storage) {
   try {
     storage ??= globalThis.localStorage
-    storage.setItem(key, JSON.stringify(state))
+    // O recebimento exibido no painel é apenas desta sessão de conexão.
+    storage.setItem(key, JSON.stringify({ ...state, lastGift: null }))
     return ""
   } catch {
     return "Não foi possível salvar o desafio neste navegador. Evite recarregar a página até resolver o armazenamento."

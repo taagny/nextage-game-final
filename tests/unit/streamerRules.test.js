@@ -162,6 +162,45 @@ test("compara nome sem diferenciar caixa e não ativa presentes diferentes", () 
   )
 })
 
+test("Rosa e Rose não são o mesmo nome; o ID reconhece o presente e o diagnóstico explica a diferença", () => {
+  const event = gift({ giftName: "Rose", repeatEnd: true })
+  const translated = routeStreamEvent(emptyStreamTracking(), event, [rule({ gift: "Rosa" })], 1000)
+  assert.equal(translated.reason, "no-rule")
+  assert.equal(translated.commands.length, 0)
+  const byId = routeStreamEvent(emptyStreamTracking(), event, [rule({ gift: "5655" })], 1000)
+  assert.equal(byId.reason, "queued")
+  assert.equal(byId.commands[0].quantity, 10)
+})
+
+test("o diagnóstico distingue regra desativada, pausa, combo e intervalo", () => {
+  const event = gift({ repeatEnd: true })
+  assert.equal(
+    routeStreamEvent(emptyStreamTracking(), event, [rule({ enabled: false })], 1000).reason,
+    "disabled-rule"
+  )
+  assert.equal(
+    routeStreamEvent(emptyStreamTracking(), event, [rule()], 1000, false).reason,
+    "paused"
+  )
+  assert.equal(
+    routeStreamEvent(emptyStreamTracking(), gift(), [rule({ combo: "end" })], 1000).reason,
+    "waiting-combo"
+  )
+  const first = routeStreamEvent(
+    emptyStreamTracking(),
+    gift({ msgId: "a", repeatEnd: true }),
+    [rule({ cooldown: 10 })],
+    1000
+  )
+  const later = routeStreamEvent(
+    first.tracking,
+    gift({ msgId: "b", repeatEnd: true }),
+    [rule({ cooldown: 10 })],
+    2000
+  )
+  assert.equal(later.reason, "cooldown")
+})
+
 test("curtidas usam diferença acumulada e marcos, sem contar o total anterior à conexão", () => {
   const configured = rule({ event: "like", threshold: 100 })
   let tracking = emptyStreamTracking()

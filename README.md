@@ -37,6 +37,8 @@ Em **Configurar interações**, adicione regras para presentes, seguidores, comp
 
 Os bônus de 10, 25 ou 50 palavras avançam o contador do desafio de uma vez, sem abrir vários modais. **Palavras acertadas jogando** e **Palavras por interações** são contadores diferentes. Retirar pontos não equivale a uma derrota, e a sequência nunca fica negativa. O histórico distingue ajudas, sabotagens e testes.
 
+O campo de presente compara o nome recebido pela API, que pode estar em inglês: “Rosa” digitado manualmente não corresponde a “Rose”. Prefira escolher o ID entre os presentes recebidos. **Último presente recebido**, no controle da live e na configuração, mostra o nome, o ID e por que o efeito foi executado ou ignorado: pausa, falta de regra, regra desativada, intervalo, combo ou fila cheia. Esse indicador registra somente eventos reais reconhecidos, inclusive enquanto as interações estão pausadas; o simulador não o preenche. Ele é reiniciado ao reabrir a página, para não apresentar um recebimento antigo como novo.
+
 Para conectar à live:
 
 1. Abra o **TikFinity Desktop no mesmo computador** e conecte a live dentro dele.

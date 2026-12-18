@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { STREAM_EFFECTS, STREAM_EVENTS, validateStreamRule } from "../../utils/streamerRules.js"
+import StreamerGiftStatus from "./StreamerGiftStatus"
 
 function RuleEditor({ rule, catalog, onSave, onCancel }) {
   const [draft, setDraft] = useState(
@@ -174,6 +175,10 @@ function RuleEditor({ rule, catalog, onSave, onCancel }) {
         </div>
       )}
       <p className="streamer-small">
+        O nome precisa ser igual ao enviado pelo TikFinity e pode estar em outro idioma. Prefira o
+        ID da lista de presentes recebidos. Por exemplo, a rosa pode chegar como “Rose”.
+      </p>
+      <p className="streamer-small">
         Presentes recebidos aparecem na lista enquanto o TikFinity estiver conectado. Se mais de uma
         regra combinar com o evento, todas serão executadas na ordem da lista.
       </p>
@@ -198,6 +203,7 @@ export default function StreamerRules({ state, send, simulate }) {
   const [editor, setEditor] = useState(null)
   return (
     <div className="streamer-rules">
+      {state.lastGift && <StreamerGiftStatus gift={state.lastGift} />}
       <p>Escolha como o público ajuda ou atrapalha. As alterações ficam salvas neste navegador.</p>
       <p className="streamer-small">
         As interações reais estão pausadas durante a edição. Ao fechar, use “Retomar interações”.

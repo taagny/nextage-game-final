@@ -110,25 +110,26 @@ const trimMap = (map, limit = 150) => Object.fromEntries(Object.entries(map).sli
 export function routeStreamEvent(previous, event, rules, now, enabled = true) {
   const tracking = structuredClone(previous)
   const commands = []
+  const result = (reason) => ({ tracking, commands, reason })
   const receipt = event.id
     ? `${event.type}:${event.id}:${event.repeatCount}:${event.repeatEnd}`
     : null
-  if (receipt && tracking.seen.includes(receipt)) return { tracking, commands }
+  if (receipt && tracking.seen.includes(receipt)) return result("duplicate")
   if (receipt) tracking.seen = [...tracking.seen, receipt].slice(-500)
   let units = 1
   let finalCombo = true
   if (event.type === "follow" && event.userId) {
-    if (tracking.follows.includes(event.userId)) return { tracking, commands }
+    if (tracking.follows.includes(event.userId)) return result("duplicate")
     tracking.follows = [...tracking.follows, event.userId].slice(-2000)
   }
   if (event.type === "gift" && event.streakable) {
     const key = event.groupId || `${event.userId}:${event.giftId || event.giftName}`
     const old = Object.hasOwn(tracking.combos, key) ? tracking.combos[key] : null
     // Um grupo encerrado não reabre em retransmissões com outro msgId.
-    if (old?.ended && event.groupId) return { tracking, commands }
+    if (old?.ended && event.groupId) return result("duplicate")
     const lastCount = old && !old.ended ? old.count : 0
     // Pacotes atrasados não podem reduzir o acumulado e gerar outro bônus depois.
-    if (event.repeatCount < lastCount) return { tracking, commands }
+    if (event.repeatCount < lastCount) return result("already-counted")
     units = Math.max(0, event.repeatCount - lastCount)
     finalCombo = event.repeatEnd
     tracking.combos = trimMap({
@@ -146,8 +147,12 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
       tracking.totalLikes = event.totalLikes
     }
   }
+  let matching = 0
+  let active = 0
+  let cooling = false
+  let waiting = false
   for (const rule of rules) {
-    if (!rule.enabled || rule.event !== event.type) continue
+    if (rule.event !== event.type) continue
     if (
       event.type === "gift" &&
       rule.gift !== event.giftId &&
@@ -156,6 +161,9 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
       continue
     if (event.type === "chat" && rule.command.toLowerCase() !== event.comment.trim().toLowerCase())
       continue
+    matching++
+    if (!rule.enabled) continue
+    active++
     let times = units
     if (event.type === "gift" && rule.combo === "end") times = finalCombo ? 1 : 0
     if (event.type === "like") {
@@ -166,11 +174,18 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
       times = Math.floor(progress / rule.threshold)
       tracking.progress[rule.id] = progress % rule.threshold
     }
-    if (!enabled || times < 1) continue
+    if (!enabled) continue
+    if (times < 1) {
+      if (event.type === "gift" && rule.combo === "end" && !finalCombo) waiting = true
+      continue
+    }
     const last = Object.hasOwn(tracking.cooldowns, rule.id)
       ? tracking.cooldowns[rule.id]
       : undefined
-    if (last !== undefined && now - last < rule.cooldown * 1000) continue
+    if (last !== undefined && now - last < rule.cooldown * 1000) {
+      cooling = true
+      continue
+    }
     tracking.cooldowns[rule.id] = now
     const command = {
       effect: rule.effect,
@@ -184,5 +199,19 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
         commands.push({ ...command, quantity: rule.quantity })
     } else commands.push(command)
   }
-  return { tracking, commands }
+  return result(
+    commands.length
+      ? "queued"
+      : !enabled
+        ? "paused"
+        : !matching
+          ? "no-rule"
+          : !active
+            ? "disabled-rule"
+            : cooling
+              ? "cooldown"
+              : waiting
+                ? "waiting-combo"
+                : "already-counted"
+  )
 }

@@ -245,3 +245,48 @@ test("bloqueio do próprio acesso ao localStorage também retorna aviso", () => 
     else Reflect.deleteProperty(globalThis, "localStorage")
   }
 })
+
+test("presente real aparece no diagnóstico mesmo pausado; simulação não se passa por recebimento real", () => {
+  let state = reduce(start(), { type: "pause", value: true })
+  const event = normalizeStreamEvent({
+    event: "gift",
+    data: { giftId: 5655, giftName: "Rose", repeatCount: 1 }
+  })
+  state = reduce(state, { type: "event", event })
+  assert.equal(state.lastGift.giftId, "5655")
+  assert.equal(state.lastGift.outcome, "paused")
+  assert.equal(state.challenge.sequence, 0)
+  const before = state.lastGift
+  state = reduce(state, { type: "event", event: { ...event, giftId: "999" }, simulated: true })
+  assert.deepEqual(state.lastGift, before)
+  let saved
+  saveStreamerState("teste", state, {
+    setItem: (_key, value) => {
+      saved = value
+    }
+  })
+  assert.equal(JSON.parse(saved).lastGift, null)
+})
+
+test("o diagnóstico informa falta de desafio, regra sem correspondência e fila cheia", () => {
+  const event = normalizeStreamEvent({ event: "gift", data: { giftId: 5655, giftName: "Rose" } })
+  assert.equal(
+    reduce(createStreamerState("TERMO"), { type: "event", event }).lastGift.outcome,
+    "no-challenge"
+  )
+  assert.equal(reduce(start(), { type: "event", event }).lastGift.outcome, "no-rule")
+  let state = reduce(start(), {
+    type: "save-rule",
+    rule: validateStreamRule({
+      id: "r",
+      event: "gift",
+      gift: "5655",
+      effect: "winWords",
+      quantity: 1
+    })
+  })
+  state.queue = Array.from({ length: 100 }, () => ({ effect: "winWords", quantity: 1 }))
+  state = reduce(state, { type: "event", event })
+  assert.equal(state.lastGift.outcome, "queue-full")
+  assert.equal(state.queue.length, 100)
+})

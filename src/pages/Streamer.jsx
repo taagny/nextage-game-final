@@ -7,6 +7,7 @@ import StreamerStage from "../components/streamer/StreamerStage"
 import StreamerChallengeForm from "../components/streamer/StreamerChallengeForm"
 import StreamerDialog from "../components/streamer/StreamerDialog"
 import StreamerRules from "../components/streamer/StreamerRules"
+import StreamerGiftStatus from "../components/streamer/StreamerGiftStatus"
 import "../styles/streamer.css"
 import "../styles/streamer-stage.css"
 
@@ -211,6 +212,7 @@ function StreamerSession({ ownerId }) {
                 regras.
               </p>
             )}
+            <StreamerGiftStatus gift={state.lastGift} />
             {!challenge && (
               <button
                 className="streamer-button streamer-primary"

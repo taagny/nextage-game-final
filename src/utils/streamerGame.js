@@ -36,6 +36,7 @@ export function createStreamerState(secret) {
     history: [],
     previous: [],
     catalog: [],
+    lastGift: null,
     notice: "",
     dropped: 0
   }
@@ -305,7 +306,7 @@ export function streamerReducer(state, action) {
           { id: event.giftId, name: event.giftName }
         ].slice(-100)
       const enabled = state.challenge?.status === "running" && (!state.paused || action.simulated)
-      const { tracking, commands } = routeStreamEvent(
+      const { tracking, commands, reason } = routeStreamEvent(
         action.simulated ? emptyStreamTracking() : state.tracking,
         event,
         state.rules,
@@ -316,9 +317,23 @@ export function streamerReducer(state, action) {
         ...state.queue,
         ...commands.map((c) => ({ ...c, simulated: Boolean(action.simulated) }))
       ]
+      let lastGift = state.lastGift
+      if (!action.simulated && event.type === "gift") {
+        const outcome = !state.challenge
+          ? "no-challenge"
+          : state.challenge.status !== "running"
+            ? "ended"
+            : state.paused
+              ? "paused"
+              : commands.length && state.queue.length >= STREAM_QUEUE_LIMIT
+                ? "queue-full"
+                : reason
+        lastGift = { giftId: event.giftId, giftName: event.giftName, at: now, outcome }
+      }
       return {
         ...state,
         catalog,
+        lastGift,
         tracking: action.simulated ? state.tracking : tracking,
         queue: pending.slice(0, STREAM_QUEUE_LIMIT),
         dropped: state.dropped + Math.max(0, pending.length - STREAM_QUEUE_LIMIT)
