@@ -81,17 +81,54 @@ test("vitória manual soma somente um; efeitos retiram pontos sem valores negati
   assert.equal(state.challenge.stats.playedLosses, 0)
 })
 
-test("derrota manual respeita zerar ou descontar e sabotagem não é derrota manual", () => {
-  for (const lossMode of ["reset", "deduct"]) {
-    let state = start({ initial: 20, lossMode, penalty: 3 })
-    for (let i = 0; i < 6; i++) state = guess(state, "AMIGO")
-    assert.equal(state.challenge.sequence, lossMode === "reset" ? 0 : 17)
-    assert.equal(state.challenge.stats.playedLosses, 1)
-    state = reduce(state, { type: "next" })
-    state = effect(state, "loseRound")
-    assert.equal(state.challenge.stats.audienceLosses, 1)
-    assert.equal(state.challenge.stats.playedLosses, 1)
+test("derrotas manuais e do público descontam sem zerar, inclusive com configuração antiga", () => {
+  let state = start({ initial: 20, lossMode: "reset", penalty: 3 })
+  assert.equal(state.challenge.lossMode, "deduct")
+  for (let i = 0; i < 6; i++) state = guess(state, "AMIGO")
+  assert.equal(state.challenge.sequence, 17)
+  assert.equal(state.challenge.stats.playedLosses, 1)
+  state = reduce(state, { type: "next" })
+  state = effect(state, "loseRound")
+  assert.equal(state.challenge.sequence, 14)
+  assert.equal(state.challenge.stats.audienceLosses, 1)
+  assert.equal(state.challenge.stats.playedLosses, 1)
+  assert.equal(state.challenge.best, 20)
+  assert.equal(state.round.over, true)
+  assert.equal(effect(state, "loseRound").challenge.sequence, 14)
+})
+
+test("presente de derrota desconta um por padrão e nunca deixa saldo negativo", () => {
+  const state = effect(start({ initial: 20 }), "loseRound")
+  assert.equal(state.challenge.sequence, 19)
+  assert.equal(state.challenge.stats.audienceLosses, 1)
+  for (const initial of [0, 1, 2]) {
+    const next = effect(start({ initial, penalty: 3 }), "loseRound")
+    assert.equal(next.challenge.sequence, 0)
+    assert.equal(next.challenge.stats.audienceLosses, 1)
   }
+})
+
+test("descontos de presentes e reset explícito são independentes da penalidade da rodada", () => {
+  let state = start({ initial: 100, penalty: 2 })
+  for (const quantity of [10, 25, 50]) state = effect(state, "losePoints", quantity)
+  assert.equal(state.challenge.sequence, 15)
+  assert.equal(state.round.over, false)
+  assert.equal(state.challenge.stats.audienceLosses, 0)
+  const reset = effect(state, "resetSequence")
+  assert.equal(reset.challenge.sequence, 0)
+  assert.equal(reset.challenge.best, 100)
+  assert.equal(reset.round.over, false)
+  assert.equal(reset.challenge.stats.audienceLosses, 0)
+})
+
+test("tentativa aleatória na última linha usa o desconto de derrota", () => {
+  let state = start({ initial: 20, penalty: 3 })
+  for (let i = 0; i < 5; i++) state = guess(state, "AMIGO")
+  state = effect(state, "randomGuess")
+  assert.equal(state.round.over, true)
+  assert.equal(state.challenge.sequence, 17)
+  assert.equal(state.challenge.stats.audienceLosses, 1)
+  assert.equal(state.challenge.stats.playedLosses, 0)
 })
 
 test("revelação, devolução de tentativas e bloqueio não corrompem tabuleiro", () => {
@@ -146,6 +183,40 @@ test("retoma após recarga com cursor e rodada, pausada e sem reexecutar efeitos
   assert.equal(restored.round.currentCol, 3)
   assert.equal(restored.paused, true)
   assert.deepEqual(restored.queue, [])
+})
+
+test("recarga migra derrota de desafio antigo sem alterar progresso, regras ou histórico", () => {
+  let state = guess(start({ initial: 20, penalty: 3 }), "TERMO")
+  state = reduce(state, { type: "next" })
+  state.challenge.lossMode = "reset"
+  state = reduce(state, {
+    type: "save-rule",
+    rule: validateStreamRule({
+      id: "galaxy",
+      event: "gift",
+      gift: "Galaxy",
+      effect: "resetSequence",
+      quantity: 1
+    })
+  })
+  state.previous = [{ ...state.challenge, status: "ended" }]
+  const original = structuredClone(state)
+  let saved
+  saveStreamerState("teste", state, { setItem: (_key, value) => (saved = value) })
+  const { state: restored, error } = loadStreamerState("teste", "AMIGO", { getItem: () => saved })
+  assert.equal(error, "")
+  assert.equal(restored.challenge.lossMode, "deduct")
+  assert.equal(restored.challenge.sequence, 21)
+  assert.equal(restored.challenge.best, 21)
+  assert.equal(restored.challenge.penalty, 3)
+  assert.deepEqual(restored.challenge.stats, original.challenge.stats)
+  assert.deepEqual(restored.rules, original.rules)
+  assert.deepEqual(restored.history, original.history)
+  assert.deepEqual(restored.previous, original.previous)
+  assert.deepEqual(state, original)
+  assert.equal(restored.paused, true)
+  const resumed = reduce(restored, { type: "pause", value: false })
+  assert.equal(effect(resumed, "loseRound").challenge.sequence, 18)
 })
 
 test("armazenamento inválido e quota retornam aviso; cursor inválido é recusado", () => {

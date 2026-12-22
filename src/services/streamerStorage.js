@@ -118,7 +118,10 @@ export function restoreStreamerState(value, fallbackSecret) {
   const clean = createStreamerState(fallbackSecret)
   return {
     ...clean,
-    challenge: value.challenge,
+    // Desafios antigos também passam a descontar derrotas, preservando o progresso salvo.
+    challenge: value.challenge
+      ? { ...value.challenge, ...validateStreamChallenge(value.challenge) }
+      : null,
     round: { ...value.round, nextAt: null },
     rules,
     tracking: restoreTracking(value.tracking),

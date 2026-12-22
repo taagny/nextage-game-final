@@ -53,7 +53,7 @@ export function validateStreamChallenge(input) {
     target,
     initial,
     penalty,
-    lossMode: input.lossMode === "deduct" ? "deduct" : "reset",
+    lossMode: "deduct",
     goalAction: input.goalAction === "continue" ? "continue" : "stop"
   }
 }
@@ -84,11 +84,7 @@ function checkGoal(state, now) {
 
 function finishRound(state, won, source, quantity, now) {
   const c = state.challenge
-  const sequence = won
-    ? bounded(c.sequence + quantity)
-    : c.lossMode === "reset"
-      ? 0
-      : bounded(c.sequence - c.penalty)
+  const sequence = won ? bounded(c.sequence + quantity) : bounded(c.sequence - c.penalty)
   const stats = { ...c.stats }
   if (won) {
     const key = source === "manual" ? "playedWins" : "giftWords"
