@@ -1,6 +1,11 @@
 import { checkGuess } from "./gameLogic.js"
 import { createWordleInput, wordleInputReducer } from "./wordleInput.js"
 import {
+  advanceStreamFeedback,
+  emptyStreamFeedback,
+  pushStreamFeedback
+} from "./streamerFeedback.js"
+import {
   emptyStreamTracking,
   routeStreamEvent,
   streamInteger,
@@ -37,6 +42,7 @@ export function createStreamerState(secret) {
     previous: [],
     catalog: [],
     lastGift: null,
+    feedback: emptyStreamFeedback(),
     notice: "",
     dropped: 0
   }
@@ -63,6 +69,31 @@ function logEffect(state, text, kind, now, actor = "Você", simulated = false) {
     ...state,
     history: [{ text, kind, at: now, actor, simulated }, ...state.history].slice(0, 40)
   }
+}
+
+function showFeedback(before, after, command, now, details = {}) {
+  const cue = {
+    effect: command.effect,
+    kind: after.challenge.sequence < before.challenge.sequence ? "bad" : command.kind,
+    actor: command.actor || "Você",
+    actorKey: command.actorKey || command.actor || "manual",
+    ruleId: command.ruleId || "manual",
+    ruleName: command.ruleName || "",
+    eventType: command.eventType || "manual",
+    giftId: command.giftId || "",
+    giftName: command.giftName || "",
+    comboKey: command.comboKey || "",
+    units: command.units || 1,
+    simulated: Boolean(command.simulated),
+    from: before.challenge.sequence,
+    to: after.challenge.sequence,
+    delta: after.challenge.sequence - before.challenge.sequence,
+    quantity: command.quantity,
+    row: after.round.currentRow,
+    word: after.round.board[after.round.currentRow].join(""),
+    ...details
+  }
+  return { ...after, feedback: pushStreamFeedback(after.feedback, cue, now) }
 }
 
 function checkGoal(state, now) {
@@ -109,13 +140,20 @@ function guessWord(state, word, source, now) {
   const won = word === round.secret
   if (won || round.currentRow === 5) {
     next = finishRound(next, won, source, 1, now)
-    if (source === "manual")
+    if (source === "manual") {
       next = logEffect(
         next,
         won ? "Palavra acertada: +1" : "Derrota na rodada",
         won ? "good" : "bad",
         now
       )
+      next = showFeedback(
+        state,
+        next,
+        { effect: won ? "winWords" : "loseRound", kind: won ? "good" : "bad", quantity: 1 },
+        now
+      )
+    }
   } else next.round = { ...next.round, ...wordleInputReducer(next.round, { type: "next-row" }) }
   return checkGoal(next, now)
 }
@@ -125,6 +163,8 @@ function applyEffect(state, command, action) {
   const quantity = command.quantity
   let next = { ...state, notice: "" }
   let text
+  let performed = true
+  let details = {}
   switch (command.effect) {
     case "winWords": {
       if (next.round.over) next.round = createStreamRound(secret)
@@ -154,37 +194,50 @@ function applyEffect(state, command, action) {
       text = "Sequência zerada pelo público"
       break
     case "loseRound":
-      if (next.round.over) text = "A rodada já estava encerrada"
-      else {
+      if (next.round.over) {
+        text = "A rodada já estava encerrada"
+        performed = false
+      } else {
         next = finishRound(next, false, "audience", 1, now)
         text = "Derrota provocada pelo público"
       }
       break
     case "randomGuess":
-      if (next.round.over) text = "A rodada já estava encerrada"
-      else {
+      if (next.round.over) {
+        text = "A rodada já estava encerrada"
+        performed = false
+      } else {
         next = guessWord(next, randomWord, "audience", now)
         text = `Tentativa aleatória: ${randomWord}`
+        details = { row: state.round.currentRow, word: randomWord }
       }
       break
     case "revealLetters": {
       if (next.round.over) {
         text = "A rodada já estava encerrada"
+        performed = false
         break
       }
       const hints = [...next.round.hints]
       for (let i = 0; i < 5 && hints.length < Math.min(5, next.round.hints.length + quantity); i++)
         if (!hints.includes(i)) hints.push(i)
       next.round = { ...next.round, hints }
+      details = { quantity: hints.length - state.round.hints.length }
+      performed = details.quantity > 0
       text = `${hints.length} posição(ões) revelada(s)`
       break
     }
     case "restoreAttempts": {
       const row = Math.max(0, next.round.currentRow - quantity)
-      if (next.round.over) text = "A rodada já estava encerrada"
-      else if (next.round.currentRow === 0) text = "Nenhuma tentativa usada para devolver"
-      else {
+      if (next.round.over) {
+        text = "A rodada já estava encerrada"
+        performed = false
+      } else if (next.round.currentRow === 0) {
+        text = "Nenhuma tentativa usada para devolver"
+        performed = false
+      } else {
         text = `${next.round.currentRow - row} tentativa(s) devolvida(s)`
+        details = { quantity: next.round.currentRow - row }
         next.round = {
           ...next.round,
           currentRow: row,
@@ -197,8 +250,10 @@ function applyEffect(state, command, action) {
       break
     }
     case "blockKey": {
-      if (next.round.over) text = "A rodada já estava encerrada"
-      else {
+      if (next.round.over) {
+        text = "A rodada já estava encerrada"
+        performed = false
+      } else {
         const blocked = Object.fromEntries(
           Object.entries(next.round.blocked).filter(([, end]) => end > now)
         )
@@ -212,13 +267,16 @@ function applyEffect(state, command, action) {
           blocked: { ...blocked, [letter]: now + Math.min(120, quantity) * 1000 }
         }
         text = `Letra ${letter} bloqueada por ${Math.min(120, quantity)} s`
+        details = { letter, quantity: Math.min(120, quantity) }
       }
       break
     }
     default:
       return state
   }
-  return checkGoal(logEffect(next, text, command.kind, now, command.actor, command.simulated), now)
+  next = logEffect(next, text, command.kind, now, command.actor, command.simulated)
+  if (performed) next = showFeedback(state, next, command, now, details)
+  return checkGoal(next, now)
 }
 
 export function streamerReducer(state, action) {
@@ -254,6 +312,7 @@ export function streamerReducer(state, action) {
         ...state,
         paused: action.value,
         queue: [],
+        feedback: emptyStreamFeedback(),
         notice: "",
         tracking: { ...state.tracking, progress: {} }
       }
@@ -263,6 +322,7 @@ export function streamerReducer(state, action) {
             ...state,
             paused: true,
             queue: [],
+            feedback: emptyStreamFeedback(),
             challenge: { ...state.challenge, status: "ended", endedAt: now }
           }
         : state
@@ -273,7 +333,8 @@ export function streamerReducer(state, action) {
         ...state,
         challenge: { ...state.challenge, target, status: "running", reachedAt: null },
         paused: true,
-        queue: []
+        queue: [],
+        feedback: emptyStreamFeedback()
       }
     }
     case "save-rule": {
@@ -336,8 +397,9 @@ export function streamerReducer(state, action) {
       }
     }
     case "tick": {
-      if (state.challenge?.status !== "running") return state
-      let next = state
+      const feedback = advanceStreamFeedback(state.feedback, now)
+      let next = feedback === state.feedback ? state : { ...state, feedback }
+      if (state.challenge?.status !== "running") return next
       if (state.round.nextAt !== null && now >= state.round.nextAt)
         next = { ...next, round: createStreamRound(action.secret) }
       if (Object.values(next.round.blocked).some((end) => end <= now))

@@ -188,6 +188,17 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
     }
     tracking.cooldowns[rule.id] = now
     const command = {
+      ruleId: rule.id,
+      eventType: event.type,
+      actorKey: event.userId || event.actor,
+      giftId: event.giftId,
+      giftName: event.giftName,
+      comboKey:
+        event.groupId ||
+        (event.type === "gift" && event.streakable
+          ? `${event.userId}:${event.giftId || event.giftName}`
+          : event.id),
+      units: times,
       effect: rule.effect,
       quantity: Math.min(10000, rule.quantity * times),
       actor: event.actor,
@@ -196,7 +207,7 @@ export function routeStreamEvent(previous, event, rules, now, enabled = true) {
     }
     if (["randomGuess", "blockKey", "loseRound"].includes(rule.effect)) {
       for (let i = 0; i < Math.min(times, 101); i++)
-        commands.push({ ...command, quantity: rule.quantity })
+        commands.push({ ...command, quantity: rule.quantity, units: 1 })
     } else commands.push(command)
   }
   return result(
