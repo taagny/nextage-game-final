@@ -73,6 +73,6 @@ export function useStreamerSound(ownerId, cue, hasControl, paused) {
     error,
     toggle,
     changeVolume,
-    preview: () => audio.current?.play("winWords", volume / 100)
+    preview: (effect = "winWords") => audio.current?.play(effect, volume / 100)
   }
 }

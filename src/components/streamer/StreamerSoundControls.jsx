@@ -1,4 +1,8 @@
+import { useState } from "react"
+import { STREAM_EFFECTS } from "../../utils/streamerRules.js"
+
 export default function StreamerSoundControls({ sound, disabled }) {
+  const [previewEffect, setPreviewEffect] = useState("winWords")
   return (
     <div className="streamer-sound-controls">
       <label className="streamer-sound-toggle">
@@ -23,10 +27,25 @@ export default function StreamerSoundControls({ sound, disabled }) {
           onChange={(event) => sound.changeVolume(event.target.value)}
           disabled={disabled}
         />
+      </div>
+      <div className="streamer-sound-preview">
+        <label htmlFor="streamer-sound-preview">Ouvir ação</label>
+        <select
+          id="streamer-sound-preview"
+          value={previewEffect}
+          onChange={(event) => setPreviewEffect(event.target.value)}
+          disabled={disabled}
+        >
+          {Object.entries(STREAM_EFFECTS).map(([value, effect]) => (
+            <option key={value} value={value}>
+              {effect.label}
+            </option>
+          ))}
+        </select>
         <button
           type="button"
           className="streamer-button"
-          onClick={sound.preview}
+          onClick={() => sound.preview(previewEffect)}
           disabled={disabled || !sound.enabled || sound.volume === 0}
         >
           Testar som

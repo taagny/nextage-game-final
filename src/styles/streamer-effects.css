@@ -217,13 +217,38 @@
   color: var(--muted);
 }
 .streamer-sound-volume input {
+  grid-column: 1 / -1;
   min-width: 0;
   width: 100%;
   accent-color: var(--accent);
 }
-.streamer-sound-volume .streamer-button {
+.streamer-sound-preview .streamer-button {
   min-height: 32px;
   padding: 5px 9px;
+  font-size: 0.75rem;
+}
+.streamer-sound-preview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.streamer-sound-preview label {
+  grid-column: 1 / -1;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.streamer-sound-preview select {
+  min-width: 0;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  color: var(--text);
+  background: var(--auth-bg);
+  border: 1px solid var(--input-border);
+  border-radius: 6px;
+  font: inherit;
   font-size: 0.75rem;
 }
 @keyframes streamer-effect-arrive {
