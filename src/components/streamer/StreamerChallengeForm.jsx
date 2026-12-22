@@ -3,7 +3,6 @@ import { validateStreamChallenge } from "../../utils/streamerGame.js"
 
 export default function StreamerChallengeForm({ onStart }) {
   const [error, setError] = useState("")
-  const [lossMode, setLossMode] = useState("reset")
   function submit(event) {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(event.currentTarget))
@@ -28,24 +27,15 @@ export default function StreamerChallengeForm({ onStart }) {
           <input name="initial" type="number" min="0" max="999999" defaultValue="0" required />
         </label>
         <label>
-          Quando houver uma derrota
-          <select name="lossMode" value={lossMode} onChange={(e) => setLossMode(e.target.value)}>
-            <option value="reset">Zerar a sequência</option>
-            <option value="deduct">Descontar pontos</option>
-          </select>
-        </label>
-        <label>
-          Desconto por derrota
-          <input
-            name="penalty"
-            type="number"
-            min="1"
-            max="10000"
-            defaultValue="1"
-            disabled={lossMode === "reset"}
-          />
+          Vitórias descontadas por derrota
+          <input name="penalty" type="number" min="1" max="10000" defaultValue="1" required />
         </label>
       </div>
+      <p className="streamer-small">
+        Derrotas jogando ou provocadas por presentes descontam esse valor do progresso, sem ficar
+        negativo. Para zerar tudo, configure uma interação com a ação “Zerar a sequência”, como a
+        Galáxia.
+      </p>
       <label>
         Ao atingir a meta
         <select name="goalAction" defaultValue="stop">

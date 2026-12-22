@@ -29,7 +29,7 @@ node scripts/measure-v2.mjs
 
 ### Modo Streamer
 
-Abra **Streamer** no cabeçalho, ou acesse `/streamer`. Crie um desafio com meta e sequência inicial. Escolha se uma derrota zera a sequência ou desconta pontos, e se a meta encerra o desafio ou permite continuar. O modo funciona também como visitante; seus resultados são separados do Clássico, do Runner e dos rankings.
+Abra **Streamer** no cabeçalho, ou acesse `/streamer`. Crie um desafio com meta e sequência inicial. Defina quantas vitórias cada derrota desconta do progresso (1 por padrão), e se a meta encerra o desafio ou permite continuar. Derrotas jogando e provocadas por presentes usam esse desconto; somente a ação **Zerar a sequência**, que pode ser associada à Galáxia, faz o reset completo. Desafios salvos com a regra antiga de zerar por derrota passam a descontar, mantendo o progresso, as interações e o histórico. O modo funciona também como visitante; seus resultados são separados do Clássico, do Runner e dos rankings.
 
 A área do jogo tem proporção **vertical 9:16**, inclusive no computador: marca, meta, tabuleiro, teclado e última interação ficam no mesmo quadro. Os controles do streamer ficam ao lado, ou abaixo em telas estreitas. No OBS ou TikTok LIVE Studio, selecione somente esse quadro como área de captura. **Tela cheia 9:16** amplia o quadro e mantém a proporção com barras pretas quando necessário; pressione Esc para voltar ao painel. A partida e a conexão continuam durante essa mudança. Configure a live e retome as interações antes de ampliar.
 

@@ -206,24 +206,29 @@ test(
         )
       )
       await click("Preparar desafio")
+      assert.equal(await evaluate("!!document.querySelector('[name=lossMode]')"), false)
+      assert.equal(await evaluate("document.querySelector('[name=penalty]').disabled"), false)
+      assert.equal(await evaluate("document.querySelector('[name=penalty]').value"), "1")
       await fill("input[name='initial']", "20")
       await click("Iniciar desafio")
       await sequence(20)
+      assert.match(
+        await evaluate("document.querySelector('.streamer-live-loss').innerText"),
+        /Derrota: −1 vitória/
+      )
       await click("Configurar interações")
       async function addRule(name, gift, effect, quantity, combo = "unit") {
         await click("Adicionar interação")
         await label("Nome da interação", name)
         await label("Nome exato ou ID do presente", gift)
         await label("Executar", effect)
-        await label(
-          {
-            winWords: "Palavras",
-            losePoints: "Pontos",
-            revealLetters: "Letras",
-            blockKey: "Segundos"
-          }[effect],
-          quantity
-        )
+        const quantityLabel = {
+          winWords: "Palavras",
+          losePoints: "Pontos",
+          revealLetters: "Letras",
+          blockKey: "Segundos"
+        }[effect]
+        if (quantityLabel) await label(quantityLabel, quantity)
         await label("Combo de presentes", combo)
         await click("Salvar interação")
       }
@@ -345,6 +350,10 @@ test(
       await key("ArrowRight")
       await key("M")
       const beforeReload = await snapshot()
+      // Reproduz uma sessão salva pela versão que ainda zerava em qualquer derrota.
+      await evaluate(
+        `(()=>{const k=${JSON.stringify(storageKey)},s=JSON.parse(localStorage.getItem(k));s.challenge.lossMode='reset';localStorage.setItem(k,JSON.stringify(s))})()`
+      )
       await client.send("Page.reload", { ignoreCache: true })
       await until(() => evaluate("!!document.querySelector('.streamer-page')"))
       await until(() =>
@@ -352,11 +361,13 @@ test(
           "![...document.querySelectorAll('button')].find(b=>b.textContent==='Novo desafio')?.disabled"
         )
       )
+      await until(async () => (await snapshot())?.challenge?.lossMode === "deduct")
       const afterReload = await snapshot()
       assert.deepEqual(afterReload.round.board, beforeReload.round.board)
       assert.equal(afterReload.round.secret, beforeReload.round.secret)
       assert.equal(afterReload.round.currentCol, beforeReload.round.currentCol)
       assert.equal(afterReload.challenge.sequence, 86)
+      assert.equal(afterReload.challenge.lossMode, "deduct")
       assert.equal(afterReload.paused, true)
       assert.equal(afterReload.rules.length, 3)
       assert.match(
@@ -365,6 +376,25 @@ test(
         ),
         /Nenhum presente reconhecido/
       )
+      await click("Configurar interações")
+      await addRule("GG perde a rodada", "1001", "loseRound", 1)
+      await addRule("Galáxia zera tudo", "1002", "resetSequence", 1)
+      await evaluate("document.querySelector('.streamer-close').click()")
+      await click("Retomar interações")
+      await click("Conectar TikFinity")
+      await until(() =>
+        evaluate(
+          "document.querySelector('.streamer-connection').textContent==='Aplicativo conectado'"
+        )
+      )
+      sendGift(1001, 1, true, "gg-loss", "combo-gg", 0)
+      await sequence(85)
+      assert.equal((await snapshot()).challenge.stats.audienceLosses, 1)
+      assert.equal((await snapshot()).round.over, true)
+      sendGift(1002, 1, true, "galaxy-reset", "combo-galaxy", 0)
+      await sequence(0)
+      assert.equal((await snapshot()).challenge.best, 86)
+      assert.equal((await snapshot()).challenge.stats.audienceLosses, 1)
       await click("Novo desafio")
       await fill("input[name='target']", "5")
       await click("Iniciar desafio")
@@ -556,6 +586,8 @@ test(
               "eventos descartados durante pausa",
               "vitória manual separada de bônus",
               "recarga com palavra e cursor",
+              "migração da regra antiga de derrota sem perder progresso ou interações",
+              "presente de derrota desconta um; somente reset explícito zera a sequência",
               "conclusão e extensão da meta",
               "14 layouts com quadro 9:16, pistas e tecla bloqueada",
               "tela cheia 1080 × 1920 e retorno sem perder a partida",

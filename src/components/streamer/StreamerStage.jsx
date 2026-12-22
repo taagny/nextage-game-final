@@ -52,7 +52,7 @@ export default function StreamerStage({
           />
           <p className="streamer-live-loss">
             {challenge
-              ? `Derrota: ${challenge.lossMode === "reset" ? "zera a sequência" : `desconta ${number(challenge.penalty)}`}.`
+              ? `Derrota: −${number(challenge.penalty)} ${challenge.penalty === 1 ? "vitória" : "vitórias"}.`
               : "O público pode ajudar ou atrapalhar."}
           </p>
         </section>
