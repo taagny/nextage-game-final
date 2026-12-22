@@ -111,6 +111,7 @@ test(
           "--headless=new",
           "--no-first-run",
           "--no-default-browser-check",
+          "--mute-audio",
           "--remote-debugging-port=0",
           `--user-data-dir=${profile}`,
           "about:blank"
@@ -136,6 +137,9 @@ test(
         })
         await c.send("Page.addScriptToEvaluateOnNewDocument", {
           source: `window.confirm=()=>true; window.__streamerErrors=[]; window.addEventListener('error',e=>window.__streamerErrors.push(e.message)); window.addEventListener('unhandledrejection',e=>window.__streamerErrors.push(String(e.reason))); const NativeSocket=window.WebSocket; window.WebSocket=class extends NativeSocket{constructor(url,...args){super(url==='ws://localhost:21213/'?'ws://127.0.0.1:${socketPort}/':url,...args)}};`
+        })
+        await c.send("Page.addScriptToEvaluateOnNewDocument", {
+          source: `window.__streamerAudio={contexts:0,tones:0};const NativeAudio=window.AudioContext;if(NativeAudio)window.AudioContext=class extends NativeAudio{constructor(...args){super(...args);window.__streamerAudio.contexts++}createOscillator(){window.__streamerAudio.tones++;return super.createOscillator()}};`
         })
         const evaluate = async (expression) => {
           const result = await c.send("Runtime.evaluate", {
@@ -184,7 +188,32 @@ test(
       }
       const sequence = async (expected) =>
         until(async () => (await snapshot())?.challenge?.sequence === expected)
-      const sendGift = (giftId, count, end, id, groupId, type = 1) => {
+      const showEffect = (name) =>
+        until(() => evaluate(`!!document.querySelector('.streamer-effect[data-effect="${name}"]')`))
+      async function captureEffect(name) {
+        const screenshot = await client.send("Page.captureScreenshot", {
+          format: "png",
+          captureBeyondViewport: false
+        })
+        writeFileSync(
+          path.join(profile, `efeito-${name}.png`),
+          Buffer.from(screenshot.data, "base64")
+        )
+      }
+      async function setVolume(value) {
+        await evaluate(
+          `(()=>{const e=document.getElementById('streamer-effect-volume');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(String(value))});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}))})()`
+        )
+      }
+      const sendGift = (
+        giftId,
+        count,
+        end,
+        id,
+        groupId,
+        type = 1,
+        giftName = giftId === 5655 ? "Rose" : "Teste"
+      ) => {
         for (const socket of sockets)
           socket.write(
             eventFrame("gift", {
@@ -192,7 +221,7 @@ test(
               userId: "viewer-fixture",
               nickname: "Público fictício",
               giftId,
-              giftName: giftId === 5655 ? "Rose" : "Teste",
+              giftName,
               giftType: type,
               repeatCount: count,
               repeatEnd: end,
@@ -205,6 +234,12 @@ test(
           "![...document.querySelectorAll('button')].find(b=>b.textContent==='Preparar desafio')?.disabled"
         )
       )
+      await client.send("Emulation.setDeviceMetricsOverride", {
+        width: 1440,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: false
+      })
       await click("Preparar desafio")
       assert.equal(await evaluate("!!document.querySelector('[name=lossMode]')"), false)
       assert.equal(await evaluate("document.querySelector('[name=penalty]').disabled"), false)
@@ -212,15 +247,29 @@ test(
       await fill("input[name='initial']", "20")
       await click("Iniciar desafio")
       await sequence(20)
+      assert.equal(
+        await evaluate("document.querySelector('.streamer-sound-toggle input').checked"),
+        false
+      )
+      assert.equal(await evaluate("window.__streamerAudio.contexts"), 0)
+      await client.send("Runtime.evaluate", {
+        expression: "document.querySelector('.streamer-sound-toggle input').click()",
+        userGesture: true
+      })
+      await until(() => evaluate("document.querySelector('.streamer-sound-toggle input').checked"))
+      await click("Testar som")
+      assert.equal(await evaluate("window.__streamerAudio.tones"), 3)
+      await setVolume(0)
       assert.match(
         await evaluate("document.querySelector('.streamer-live-loss').innerText"),
         /Derrota: −1 vitória/
       )
       await click("Configurar interações")
-      async function addRule(name, gift, effect, quantity, combo = "unit") {
+      async function addRule(name, gift, effect, quantity, combo = "unit", event = "gift") {
         await click("Adicionar interação")
         await label("Nome da interação", name)
-        await label("Nome exato ou ID do presente", gift)
+        await label("Quando acontecer", event)
+        if (event === "gift") await label("Nome exato ou ID do presente", gift)
         await label("Executar", effect)
         const quantityLabel = {
           winWords: "Palavras",
@@ -229,7 +278,7 @@ test(
           blockKey: "Segundos"
         }[effect]
         if (quantityLabel) await label(quantityLabel, quantity)
-        await label("Combo de presentes", combo)
+        if (event === "gift") await label("Combo de presentes", combo)
         await click("Salvar interação")
       }
       await addRule("Rosa ajuda", "5655", "winWords", 10)
@@ -272,8 +321,15 @@ test(
         "document.querySelector('.streamer-rule').querySelectorAll('button')[2].click()"
       )
       await sequence(30)
+      await showEffect("winWords")
+      assert.equal(
+        await evaluate("document.querySelector('.streamer-effect').dataset.simulated"),
+        "true"
+      )
+      assert.equal(await evaluate("window.__streamerAudio.tones"), 3)
       await evaluate("document.querySelector('.streamer-close').click()")
       await click("Retomar interações")
+      await setVolume(35)
       await click("Conectar TikFinity")
       await until(() => sockets.size > 0)
       await until(() =>
@@ -285,6 +341,25 @@ test(
       sendGift(5655, 3, false, "b", "combo-a")
       sendGift(5655, 3, true, "c", "combo-a")
       await sequence(60)
+      await showEffect("winWords")
+      assert.equal(
+        await evaluate("document.querySelector('.streamer-effect').dataset.simulated"),
+        "false"
+      )
+      assert.match(
+        await evaluate("document.querySelector('.streamer-effect').innerText"),
+        /Público fictício/
+      )
+      assert.match(
+        await evaluate("document.querySelector('.streamer-effect-source').innerText"),
+        /combo ×3/
+      )
+      assert.equal(
+        await evaluate("!!document.querySelector('.streamer-effect-icon [data-icon=rose]')"),
+        true
+      )
+      assert.ok(await evaluate("window.__streamerAudio.tones > 3"))
+      await captureEffect("rosa")
       assert.equal(
         await evaluate(
           "document.querySelector('.streamer-sidebar .streamer-gift-status code').textContent"
@@ -317,6 +392,11 @@ test(
       assert.equal((await snapshot()).challenge.sequence, 60)
       sendGift(999, 1, true, "d", "combo-b", 0)
       await sequence(35)
+      await showEffect("losePoints")
+      assert.match(
+        await evaluate("document.querySelector('.streamer-effect').innerText"),
+        /25 vitórias retiradas/
+      )
       sendGift(1000, 2, false, "e", "combo-c")
       await delay(600)
       assert.equal((await snapshot()).challenge.sequence, 35)
@@ -370,6 +450,14 @@ test(
       assert.equal(afterReload.challenge.lossMode, "deduct")
       assert.equal(afterReload.paused, true)
       assert.equal(afterReload.rules.length, 3)
+      assert.equal(afterReload.feedback, undefined)
+      assert.equal(await evaluate("!!document.querySelector('.streamer-effect')"), false)
+      assert.equal(
+        await evaluate("document.querySelector('.streamer-sound-toggle input').checked"),
+        false
+      )
+      assert.equal(await evaluate("document.getElementById('streamer-effect-volume').value"), "35")
+      assert.equal(await evaluate("window.__streamerAudio.contexts"), 0)
       assert.match(
         await evaluate(
           "document.querySelector('.streamer-sidebar .streamer-gift-status').innerText"
@@ -389,12 +477,98 @@ test(
       )
       sendGift(1001, 1, true, "gg-loss", "combo-gg", 0)
       await sequence(85)
+      await showEffect("loseRound")
+      assert.match(
+        await evaluate("document.querySelector('.streamer-effect').innerText"),
+        /Rodada perdida · −1/
+      )
+      await captureEffect("gg")
       assert.equal((await snapshot()).challenge.stats.audienceLosses, 1)
       assert.equal((await snapshot()).round.over, true)
       sendGift(1002, 1, true, "galaxy-reset", "combo-galaxy", 0)
       await sequence(0)
+      await showEffect("resetSequence")
+      assert.equal(
+        await evaluate("!!document.querySelector('.streamer-effect-icon [data-icon=galaxy]')"),
+        true
+      )
+      await captureEffect("galaxia")
       assert.equal((await snapshot()).challenge.best, 86)
       assert.equal((await snapshot()).challenge.stats.audienceLosses, 1)
+
+      // Cada presente tem sua identidade visual, mesmo quando três deles retiram pontos.
+      await click("Novo desafio")
+      await fill("input[name='initial']", "200")
+      await click("Iniciar desafio")
+      await sequence(200)
+      await click("Configurar interações")
+      await addRule("Rosquinha tira 10", "3000", "losePoints", 10)
+      await addRule("Boné tira 25", "3001", "losePoints", 25)
+      await addRule("Óculos tiram 50", "3002", "losePoints", 50)
+      await addRule("Seguidor joga uma palavra", "", "randomGuess", 1, "unit", "follow")
+      await addRule("Devolve uma tentativa", "3003", "restoreAttempts", 1)
+      await addRule("Heart Me bloqueia", "7934", "blockKey", 3)
+      await evaluate("document.querySelector('.streamer-close').click()")
+      await click("Retomar interações")
+      for (const [id, name, expected, icon] of [
+        [3000, "Doughnut", 190, "donut"],
+        [3001, "Cap", 165, "cap"],
+        [3002, "Sunglasses", 115, "glasses"]
+      ]) {
+        sendGift(id, 1, true, `effect-${id}`, `combo-${id}`, 0, name)
+        await sequence(expected)
+        await until(() =>
+          evaluate(`!!document.querySelector('.streamer-effect-icon [data-icon=${icon}]')`)
+        )
+        await captureEffect(icon)
+      }
+      for (const socket of sockets)
+        socket.write(
+          eventFrame("follow", {
+            msgId: "follower",
+            userId: "follower-fixture",
+            nickname: "Novo seguidor fictício"
+          })
+        )
+      await until(
+        async () => (await snapshot()).round.currentRow === 1 || (await snapshot()).round.over
+      )
+      await showEffect("randomGuess")
+      assert.match(
+        await evaluate("document.querySelector('.streamer-effect').innerText"),
+        /Novo seguidor/
+      )
+      await captureEffect("seguidor")
+      // A palavra aleatória pode acertar; só devolvemos a tentativa quando ela foi consumida.
+      if (!(await snapshot()).round.over) {
+        sendGift(3003, 1, true, "restore-attempt", "combo-restore", 0)
+        await until(async () => (await snapshot()).round.currentRow === 0)
+        await showEffect("restoreAttempts")
+        await captureEffect("tentativa")
+      } else {
+        await until(async () => !(await snapshot()).round.over)
+      }
+      sendGift(7934, 1, true, "heart-lock", "combo-heart", 0, "Heart Me")
+      await until(() => evaluate("!!document.querySelector('.streamer-block-timer')"))
+      const timerBefore = await evaluate(
+        "document.querySelector('.streamer-block-timer').textContent"
+      )
+      assert.equal(
+        await evaluate("!!document.querySelector('.streamer-stage .key[data-blocked]')"),
+        true
+      )
+      await showEffect("blockKey")
+      await captureEffect("heart-me")
+      await until(() =>
+        evaluate(
+          `document.querySelector('.streamer-block-timer')?.textContent !== ${JSON.stringify(timerBefore)}`
+        )
+      )
+      await until(async () => Object.keys((await snapshot()).round.blocked).length === 0)
+      assert.equal(
+        await evaluate("!!document.querySelector('.streamer-stage .key[data-blocked]')"),
+        false
+      )
       await click("Novo desafio")
       await fill("input[name='target']", "5")
       await click("Iniciar desafio")
@@ -505,6 +679,30 @@ test(
       await key("Escape")
       assert.equal(await evaluate("!!document.querySelector('.streamer-dialog')"), false)
 
+      await client.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }]
+      })
+      await click("Configurar interações")
+      await evaluate(
+        "[...document.querySelectorAll('.streamer-rule')].at(-1).querySelectorAll('button')[2].click()"
+      )
+      await showEffect("blockKey")
+      assert.equal(
+        await evaluate(
+          "getComputedStyle(document.querySelector('.streamer-effect')).animationName"
+        ),
+        "none"
+      )
+      assert.equal(
+        await evaluate(
+          "document.querySelector('.streamer-stage').getAnimations({subtree:true}).length"
+        ),
+        0
+      )
+      await key("Escape")
+      await captureEffect("movimento-reduzido")
+      await client.send("Emulation.setEmulatedMedia", { features: [] })
+
       // Captura ampliada em 1080 × 1920, sem os controles do painel.
       await client.send("Emulation.setDeviceMetricsOverride", {
         width: 1080,
@@ -588,6 +786,11 @@ test(
               "recarga com palavra e cursor",
               "migração da regra antiga de derrota sem perder progresso ou interações",
               "presente de derrota desconta um; somente reset explícito zera a sequência",
+              "avisos por ação e ícones de Rosa, Rosquinha, Boné, Óculos, Galáxia e Heart Me",
+              "combo visual e autoria do evento; simulador identificado como TESTE",
+              "tentativa aleatória, devolução de tentativa e contagem regressiva de bloqueio",
+              "áudio opt-in, volume zero silencioso e recarga sem sons ou animações antigos",
+              "preferência de movimento reduzido preserva avisos sem animações",
               "conclusão e extensão da meta",
               "14 layouts com quadro 9:16, pistas e tecla bloqueada",
               "tela cheia 1080 × 1920 e retorno sem perder a partida",
