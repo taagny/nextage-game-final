@@ -8,8 +8,11 @@ import StreamerChallengeForm from "../components/streamer/StreamerChallengeForm"
 import StreamerDialog from "../components/streamer/StreamerDialog"
 import StreamerRules from "../components/streamer/StreamerRules"
 import StreamerGiftStatus from "../components/streamer/StreamerGiftStatus"
+import StreamerSoundControls from "../components/streamer/StreamerSoundControls"
+import { useStreamerSound } from "../hooks/useStreamerSound.js"
 import "../styles/streamer.css"
 import "../styles/streamer-stage.css"
+import "../styles/streamer-effects.css"
 
 const number = (n) => n.toLocaleString("pt-BR")
 const CONNECTION_LABELS = {
@@ -40,6 +43,7 @@ function StreamerSession({ ownerId }) {
     connect,
     disconnect
   } = useStreamer(ownerId)
+  const sound = useStreamerSound(ownerId, state.feedback.current, hasControl, state.paused)
   const [dialog, setDialog] = useState(null)
   const [targetError, setTargetError] = useState("")
   const [stageError, setStageError] = useState("")
@@ -222,6 +226,7 @@ function StreamerSession({ ownerId }) {
               </p>
             )}
             <StreamerGiftStatus gift={state.lastGift} />
+            <StreamerSoundControls sound={sound} disabled={!hasControl} />
             {!challenge && (
               <button
                 className="streamer-button streamer-primary"

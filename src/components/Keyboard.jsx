@@ -45,6 +45,7 @@ function Keyboard({ onKeyPress, results, board, disabled = false, disabledKeys =
                 key={key}
                 className={className}
                 disabled={disabled || disabledKeys.includes(key)}
+                data-blocked={disabledKeys.includes(key) || undefined}
                 title={disabledKeys.includes(key) ? "Letra temporariamente bloqueada" : undefined}
                 onClick={() => onKeyPress(key)}
               >

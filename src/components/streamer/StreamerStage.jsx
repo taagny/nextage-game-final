@@ -1,4 +1,6 @@
 import StreamerBoard from "./StreamerBoard"
+import StreamerEffect from "./StreamerEffect"
+import StreamerScore from "./StreamerScore"
 
 const number = (value) => value.toLocaleString("pt-BR")
 
@@ -13,6 +15,7 @@ export default function StreamerStage({
 }) {
   const challenge = state.challenge
   const latest = state.history[0]
+  const cue = hasControl ? state.feedback.current : null
   const reached = challenge?.reachedAt != null
   return (
     <section
@@ -39,12 +42,7 @@ export default function StreamerStage({
                     : "BEM × MAL"}
             </span>
           </div>
-          <div
-            className={`streamer-score${(challenge?.sequence ?? 0) >= 1000000 ? " streamer-score-long" : ""}`}
-          >
-            <strong data-testid="streamer-sequence">{number(challenge?.sequence ?? 0)}</strong>
-            <span>/ {challenge ? number(challenge.target) : "—"}</span>
-          </div>
+          <StreamerScore value={challenge?.sequence ?? 0} target={challenge?.target} cue={cue} />
           <progress
             value={Math.min(challenge?.sequence ?? 0, challenge?.target ?? 1)}
             max={challenge?.target ?? 1}
@@ -63,18 +61,9 @@ export default function StreamerStage({
           send={send}
           dictionaryReady={dictionaryReady}
           dictionaryError={dictionaryError}
+          cue={cue}
         />
-        <footer
-          className={`streamer-stage-alert ${latest?.kind === "bad" ? "bad" : "good"}`}
-          role="status"
-        >
-          <span>
-            {latest
-              ? `${latest.simulated ? "TESTE · " : ""}${latest.kind === "bad" ? "Do mal" : "Do bem"} · ${latest.actor}`
-              : "PÚBLICO DO BEM × PÚBLICO DO MAL"}
-          </span>
-          <strong>{latest ? latest.text : "Quem vai vencer este desafio?"}</strong>
-        </footer>
+        <StreamerEffect cue={cue} latest={latest} />
       </div>
     </section>
   )
