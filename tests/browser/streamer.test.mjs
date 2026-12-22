@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import path from "node:path"
 import { setTimeout as delay } from "node:timers/promises"
 import { debuggerClient as rawDebuggerClient, until } from "./helpers.mjs"
+import { renderStreamerSounds } from "./streamerAudioRender.mjs"
 
 function debuggerClient(url) {
   const client = rawDebuggerClient(url)
@@ -258,8 +259,29 @@ test(
       })
       await until(() => evaluate("document.querySelector('.streamer-sound-toggle input').checked"))
       await click("Testar som")
-      assert.equal(await evaluate("window.__streamerAudio.tones"), 3)
+      const previewTones = await evaluate("window.__streamerAudio.tones")
+      assert.ok(previewTones > 3)
+      for (const effect of [
+        "losePoints",
+        "resetSequence",
+        "loseRound",
+        "randomGuess",
+        "revealLetters",
+        "restoreAttempts",
+        "blockKey"
+      ]) {
+        const beforePreview = await snapshot()
+        const beforeTones = await evaluate("window.__streamerAudio.tones")
+        await evaluate(
+          `(()=>{const e=document.getElementById('streamer-sound-preview');e.value=${JSON.stringify(effect)};e.dispatchEvent(new Event('change',{bubbles:true}))})()`
+        )
+        await click("Testar som")
+        assert.ok((await evaluate("window.__streamerAudio.tones")) > beforeTones)
+        assert.deepEqual(await snapshot(), beforePreview)
+      }
+      const tonesBeforeMute = await evaluate("window.__streamerAudio.tones")
       await setVolume(0)
+      await renderStreamerSounds(evaluate, profile)
       assert.match(
         await evaluate("document.querySelector('.streamer-live-loss').innerText"),
         /Derrota: −1 vitória/
@@ -326,7 +348,7 @@ test(
         await evaluate("document.querySelector('.streamer-effect').dataset.simulated"),
         "true"
       )
-      assert.equal(await evaluate("window.__streamerAudio.tones"), 3)
+      assert.equal(await evaluate("window.__streamerAudio.tones"), tonesBeforeMute)
       await evaluate("document.querySelector('.streamer-close').click()")
       await click("Retomar interações")
       await setVolume(35)
@@ -358,7 +380,7 @@ test(
         await evaluate("!!document.querySelector('.streamer-effect-icon [data-icon=rose]')"),
         true
       )
-      assert.ok(await evaluate("window.__streamerAudio.tones > 3"))
+      assert.ok((await evaluate("window.__streamerAudio.tones")) > tonesBeforeMute)
       await captureEffect("rosa")
       assert.equal(
         await evaluate(
@@ -790,6 +812,8 @@ test(
               "combo visual e autoria do evento; simulador identificado como TESTE",
               "tentativa aleatória, devolução de tentativa e contagem regressiva de bloqueio",
               "áudio opt-in, volume zero silencioso e recarga sem sons ou animações antigos",
+              "prévia individual dos oito sons sem alterar o desafio",
+              "renderização offline dos oito sons, amplitude sem clipping, cauda e escala de volume",
               "preferência de movimento reduzido preserva avisos sem animações",
               "conclusão e extensão da meta",
               "14 layouts com quadro 9:16, pistas e tecla bloqueada",
